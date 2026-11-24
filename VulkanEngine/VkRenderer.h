@@ -6,9 +6,11 @@
 
 #include <glm/glm.hpp>
 
-#include "VulkanEngine.h"
+//#include "VulkanEngine.h"
 #include "Camera.h"
 #include "Model.h"
+
+class VulkanEngine;
 
 typedef ModelTexture TxtTexture;
 //typedef SDL_Rect TextRect;
@@ -50,7 +52,7 @@ public:
 	VkRenderer& operator=(const VkRenderer&) = delete;
 
 	// 初始化和构建基于vulkan引擎的渲染器
-	int Init(SDL_Window* window);
+	int Init();
 
 	// 销毁基于vulkan引擎渲染器
 	void Destroy();
@@ -87,9 +89,10 @@ public:
 	 * @brief 记录完整的绘制模型的命令
 	 * @param module - 要绘制的模型
 	 * @param camera - 绘制用到的摄像机
+	 * @param instance_count - 实例化绘制模型的数量 (即一次性绘制大量模型相同的实例)
 	 * @return 成功返回0，否则返回1
 	 */
-	int DrawModel(Model& module, Camera& camera);
+	int DrawModel(Model& module, Camera& camera, uint32_t instance_count = 1);
 
 	/**
 	 * @brief 绘制文本
@@ -115,10 +118,11 @@ public:
 	 */
 	int UpdateHUD(const char* fps);
 
-	// vulkan引擎的组合
-	VulkanEngine vk_engine;
+	// vulkan引擎的引用
+	VulkanEngine* vk_engine;
 
-	// ([0], set=1) - textures, ([1], set=2) - (storage buffer)bones matrixess
+	// ([0], set=1) - textures
+	// ([1], set=2) - (storage buffer)bones matrixes
 	inline const RenderSystem<2>& GetGeneral3DModelRenderSystem() const
 	{
 		return general_3Dmodel_render_system;
@@ -205,7 +209,8 @@ private:
 	// 通用3D模型渲染系统
 	VkRenderPass general_3Dmodel_renderpass = nullptr;
 	VkFramebuffer offscreen_render_HDR_framebuf = nullptr;
-	// ([0], set=1) - textures, ([1], set=2) - (storage buffer)bones matrixess
+	// ([0], set=1) - textures
+	// ([1], set=2) - (storage buffer)bones matrixes
 	RenderSystem<2> general_3Dmodel_render_system{};
 	// 针对不同顶点结构的管线
 	VkPipeline vertex_pipeline = nullptr;

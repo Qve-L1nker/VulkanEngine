@@ -1,0 +1,50 @@
+#version 450
+
+struct Boids
+{
+    vec3 position;
+    vec3 vector;
+};
+
+layout(std140, binding = 0) readonly buffer BoidsSSBOIn
+{
+    Boids boidsin[];
+};
+
+layout(std140, binding = 1) buffer StageMatrixSSBOOut
+{
+    Boids outmatrix[];
+};
+
+layout (local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+
+void main()
+{
+    uint other_idx = gl_WorkGroupID.x;
+    uint self_idx = gl_WorkGroupID.y;
+    uint out_idx = gl_WorkGroupID.x + gl_WorkGroupID.y * gl_WorkGroupSize.x;
+
+    // 分离和聚集的效果范围
+    // 两个体间的距离大于该数，则聚集效果越强；两个体间的距离小于该数，则分离效果越强
+    // 可用于控制集群的疏密程度
+    float impact_scope = 5.0;
+
+    vec3 impact = vec3(0.0);
+
+    vec3 result;
+
+    vec3 self = boidsin[self_idx].position;
+    vec3 other = boidsin[other_idx].position;
+    if (self_idx != other_idx)
+    {
+        impact = self - other;
+        impact = normalize(impact) * -(length(impact) - impact_scope);
+    }
+
+    outmatrix[out_idx].position = self;
+
+    vec3 v = boidsin[other_idx].vector;
+
+    result = normalize(v) + impact;
+    outmatrix[out_idx].vector = result;
+}

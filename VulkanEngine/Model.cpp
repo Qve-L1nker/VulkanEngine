@@ -24,14 +24,14 @@ ModelMesh::ModelMesh(const ModelMesh& obj)
 
 void ModelMesh::DestroyGPUData() const
 {
-	const VulkanEngine& vkEngine = Global_vk_renderer.vk_engine;
+	const VulkanEngine& vkEngine = Global_vk_engine;
 	vkEngine.DestroyBuffer(vertex_buf, vertex_buf_memory);
 	vkEngine.DestroyBuffer(index_buf, index_buf_memory);
 }
 
 void ModelMaterial::UpdateDescriptorSets()
 {
-	const VulkanEngine& vkEngine = Global_vk_renderer.vk_engine;
+	const VulkanEngine& vkEngine = Global_vk_engine;
 	VkWriteDescriptorSet descriptor_writes{};
 	VkDescriptorImageInfo img_infos[6]{};
 
@@ -148,7 +148,7 @@ void ModelAnimation::Reset()
 
 int ModelBoneComponent::CreateDescriptSet()
 {
-	const VulkanEngine& vkEngine = Global_vk_renderer.vk_engine;
+	const VulkanEngine& vkEngine = Global_vk_engine;
 
 	if (bones.empty())
 	{
@@ -203,7 +203,7 @@ void ModelBoneComponent::SyncBonesMatrixToUBO(uint8_t vkEngine_cur_frame)
 
 void ModelBoneComponent::DestroyGPUData()
 {
-	VulkanEngine& vkEngine = Global_vk_renderer.vk_engine;
+	VulkanEngine& vkEngine = Global_vk_engine;
 
 	// 销毁缓冲区
 	for (int i = 0; i < 2; i++)
@@ -379,7 +379,7 @@ void Model::DestroyGPUData()
 	}
 	for (ModelTexture& texture: textures_pool)
 	{
-		Global_vk_renderer.vk_engine.DestroyModelTexture(texture);
+		Global_vk_engine.DestroyModelTexture(texture);
 	}
 
 	if (bone_component)

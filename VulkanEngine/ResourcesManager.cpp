@@ -25,8 +25,8 @@
 
 int ResourcesManager::Init()
 {
-	Global_vk_renderer.vk_engine.Create1x1PixelTexture(255, 255, 255, 255, &WhiteTexture.img, &WhiteTexture.view, &WhiteTexture.memory);
-	Global_vk_renderer.vk_engine.Create1x1PixelTexture(0, 0, 0, 255, &BlackTexture.img, &BlackTexture.view, &BlackTexture.memory);
+	GlobalVkEngine().Create1x1PixelTexture(255, 255, 255, 255, &WhiteTexture.img, &WhiteTexture.view, &WhiteTexture.memory);
+	GlobalVkEngine().Create1x1PixelTexture(0, 0, 0, 255, &BlackTexture.img, &BlackTexture.view, &BlackTexture.memory);
 	WhiteTexture.ref_count = -1;
 	BlackTexture.ref_count = -1;
 
@@ -35,8 +35,8 @@ int ResourcesManager::Init()
 
 void ResourcesManager::Destroy()
 {
-	Global_vk_renderer.vk_engine.DestroyModelTexture(WhiteTexture);
-	Global_vk_renderer.vk_engine.DestroyModelTexture(BlackTexture);
+	GlobalVkEngine().DestroyModelTexture(WhiteTexture);
+	GlobalVkEngine().DestroyModelTexture(BlackTexture);
 }
 
 int ResourcesManager::LoadModel(const char* objfile, Model& model, const VkRenderer& vk_renderer, bool is_create_data, bool is_print_information)
@@ -178,7 +178,7 @@ int ResourcesManager::LoadModel(const char* objfile, Model& model, const VkRende
 int ResourcesManager::LoadMesh(const aiScene* scene, Model& model, uint32_t idx, const VkRenderer& vk_renderer, const char* objfile)
 {
 	VkDeviceSize buf_size;
-	const VulkanEngine& vk_engine = vk_renderer.vk_engine;
+	const VulkanEngine& vk_engine = GlobalVkEngine();
 	ModelMesh& model_mesh = model.vertex_meshs[idx];
 
 	aiMesh* mesh = scene->mMeshes[idx];
@@ -249,7 +249,7 @@ int ResourcesManager::LoadMesh(const aiScene* scene, Model& model, uint32_t idx,
 int ResourcesManager::LoadMeshWithBone(const aiScene* scene, Model& model, uint32_t idx, const VkRenderer& vk_renderer, const char* objfile)
 {
 	VkDeviceSize buf_size;
-	const VulkanEngine& vk_engine = vk_renderer.vk_engine;
+	const VulkanEngine& vk_engine = GlobalVkEngine();
 	ModelMesh& model_mesh = model.vertex_meshs[idx];
 
 	aiMesh* mesh = scene->mMeshes[idx];
@@ -344,7 +344,7 @@ int ResourcesManager::LoadMeshWithBone(const aiScene* scene, Model& model, uint3
 int ResourcesManager::LoadMeshWithTangent(const aiScene* scene, Model& model, uint32_t idx, const VkRenderer& vk_renderer, const char* objfile)
 {
 	VkDeviceSize buf_size;
-	const VulkanEngine& vk_engine = vk_renderer.vk_engine;
+	const VulkanEngine& vk_engine = GlobalVkEngine();
 	ModelMesh& model_mesh = model.vertex_meshs[idx];
 
 	aiMesh* mesh = scene->mMeshes[idx];
@@ -419,7 +419,7 @@ int ResourcesManager::LoadMeshWithTangent(const aiScene* scene, Model& model, ui
 int ResourcesManager::LoadMeshWithBoneAndTangent(const aiScene* scene, Model& model, uint32_t idx, const VkRenderer& vk_renderer, const char* objfile)
 {
 	VkDeviceSize buf_size;
-	const VulkanEngine& vk_engine = vk_renderer.vk_engine;
+	const VulkanEngine& vk_engine = GlobalVkEngine();
 	ModelMesh& model_mesh = model.vertex_meshs[idx];
 
 	aiMesh* mesh = scene->mMeshes[idx];
@@ -588,7 +588,7 @@ int ResourcesManager::LoadMaterialTexture(const aiMaterial* material, aiColor4D&
 	aiString path;
 	aiReturn result;
 	uint32_t ret_idx = -1;
-	const VulkanEngine& vk_engine = vk_renderer.vk_engine;
+	const VulkanEngine& vk_engine = GlobalVkEngine();
 
 	// 先看是否有纹理图像
 	if (material->GetTextureCount(type))
@@ -739,7 +739,7 @@ int ResourcesManager::LoadMaterial(const aiScene* scene, uint32_t idx, ModelMate
 	if (metallicRoughness >= 0) { model_material.metallicRoughness = &model.textures_pool[metallicRoughness]; }
 
 	// 创建描述符集
-	vk_renderer.vk_engine.CreateDescriptorSets(vk_renderer.GetGeneral3DModelRenderSystem().descriptor_layout[0], vk_renderer.vk_engine.descriptor_pool, &model_material.descriptor_set);
+	GlobalVkEngine().CreateDescriptorSets(vk_renderer.GetGeneral3DModelRenderSystem().descriptor_layout[0], Global_vk_engine.descriptor_pool, &model_material.descriptor_set);
 	model_material.UpdateDescriptorSets();
 
 	return 0;

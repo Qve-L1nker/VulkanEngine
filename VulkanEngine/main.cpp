@@ -8,9 +8,11 @@
 #include <vulkan/vulkan.h>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/random.hpp>
 
 #include "Log_about.h"
 #include "VkRenderer.h"
+#include "VkComputer.h"
 #include "ResourcesManager.h"
 #include "Camera.h"
 #include "Model.h"
@@ -18,8 +20,12 @@
 
 // 全局资源管理器
 ResourcesManager Global_resources_manager{};
+// 全局Vulkan实例
+VulkanEngine Global_vk_engine{};
 // 全局渲染器
 VkRenderer Global_vk_renderer{};
+// 全局vulkan计算器
+VkComputer Global_vk_computer{};
 
 int main()
 {
@@ -65,14 +71,16 @@ int main()
 
 	window = SDL_CreateWindow("Vulkan Engine", 1280, 720, SDL_WINDOW_VULKAN);
 	
-	// 初始化和构建全局渲染器
-	Global_vk_renderer.Init(window);
+	// 初始化Vulkan和构建全局渲染器
+	Global_vk_engine.InitVulkan(window);
+	Global_vk_computer.Init();
+	Global_vk_renderer.Init();
 	// 初始化资源管理器
 	Global_resources_manager.Init();
 
-	camera.Initial(Global_vk_renderer.vk_engine);
+	camera.Initial(Global_vk_engine);
 
-	Model VirtualCity_model("models/gltf_test/VirtualCity/VC.gltf", Global_vk_renderer, true);
+	Model VirtualCity_model("models/gltf_test/VirtualCity/VC.gltf", Global_vk_renderer);
 	//VirtualCity_model.trans_mat = glm::scale(glm::mat4(1.f), glm::vec3(10.f, 10.f, 10.f));
 	VirtualCity_model.cur_animation = &VirtualCity_model.animations[0];
 	VirtualCity_model.cur_animation->is_loop = true;
@@ -80,6 +88,21 @@ int main()
 
 	TestModel test_model("models/gltf_test/Fox/Fox.gltf", Global_vk_renderer);
 	test_model.GetModel()->trans_mat = glm::scale(glm::mat4(1.f), glm::vec3(0.01f, 0.01f, 0.01f));
+
+	Model crow("models/Crow/crow.gltf", Global_vk_renderer, true);
+	crow.trans_mat = glm::scale(glm::mat4(1.f), glm::vec3(2.f, 2.f, 2.f));
+	std::vector<Boids> boids_arr(400);
+	boids_arr.resize(400);
+	for (uint32_t i=0; i < 400; i++)
+	{
+		// 空中的半球内的随机位置
+		boids_arr[i].position = glm::ballRand(80.f);
+		boids_arr[i].position.z = glm::abs(boids_arr[i].position.z);
+		boids_arr[i].position += glm::vec3(0.f, 0.f, 20.f);
+		// 速度绕中心竖轴逆时针旋转
+		boids_arr[i].vector = glm::cross(glm::vec3(0.f, 0.f, -1.f), glm::vec3(0.f, 0.f, boids_arr[i].position.z) - boids_arr[i].position);
+	}
+	Global_vk_computer.UploadBoidsData(boids_arr.data(), 400 * sizeof(Boids));
 
 	//Model model_yamato("models/yamato_dmc5/scene.gltf", Global_vk_renderer);
 	//model_yamato.position = glm::vec3(1.f, 0.f, 2.f);
@@ -119,10 +142,12 @@ int main()
 		// 更新数据
 		//vkEngine.UpdateUniformBuffer(total_time);
 		camera.Update(delta_time);
-		memcpy(camera.uniform_map[Global_vk_renderer.vk_engine.current_frame], &camera.mvp_ubo, sizeof(camera.mvp_ubo));
+		memcpy(camera.uniform_map[Global_vk_engine.current_frame], &camera.mvp_ubo, sizeof(camera.mvp_ubo));
 		test_model.Update(delta_time);
 		//model_yamato.Update(delta_time);
 		VirtualCity_model.Update(delta_time);
+		crow.Update(delta_time);
+		Global_vk_computer.Calculate((float)delta_time);
 		//SDL_Log(LOG_INFO("camera:(%.2f,%.2f,%.2f)"), camera.position.x, camera.position.y, camera.position.z);
 
 		// 渲染绘制
@@ -138,10 +163,10 @@ int main()
 		// 开始图形渲染通道
 		Global_vk_renderer.BeginGeneral3DRenderPass();
 		// 渲染绘制模型
-		//Global_vk_renderer.DrawModel(VirtualCity_model, camera);
 		Global_vk_renderer.DrawModel(*test_model.GetModel(), camera);
 		//Global_vk_renderer.DrawModel(model_yamato, camera);
 		Global_vk_renderer.DrawModel(VirtualCity_model, camera);
+		Global_vk_renderer.DrawModel(crow, camera, 400);
 
 		// 帧率显示
 		Global_vk_renderer.DrawHUD();
@@ -191,15 +216,18 @@ int main()
 	}
 
 	// 等待设备的任务全都结束再进行释放
-	vkDeviceWaitIdle(Global_vk_renderer.vk_engine.device);
+	vkDeviceWaitIdle(Global_vk_engine.device);
 
 	VirtualCity_model.DestroyGPUData();
 	test_model.DestroyGPUData();
+	crow.DestroyGPUData();
 	//model_yamato.DestroyGPUData();
-	camera.Destroy(Global_vk_renderer.vk_engine);
+	camera.Destroy(Global_vk_engine);
 
 	Global_resources_manager.Destroy();
 	Global_vk_renderer.Destroy();
+	Global_vk_computer.Destroy();
+	Global_vk_engine.Destroy();
 
 	SDL_DestroyWindow(window);
 	//TTF_CloseFont(font);

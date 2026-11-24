@@ -81,6 +81,7 @@ int VulkanEngine::InitVulkan(SDL_Window* window)
 	//// 创建队列句柄
 	vkGetDeviceQueue(device, graphics_queue_index, 0, &graphicsqueue);
 	vkGetDeviceQueue(device, present_queue_index, 0, &presentqueue);
+	vkGetDeviceQueue(device, computer_queue_index, 0, &computerqueue);
 
 	//// 创建交换链
 	CreateSwapchain(window);
@@ -91,17 +92,6 @@ int VulkanEngine::InitVulkan(SDL_Window* window)
 
 	//// 创建图形管线
 	CreateDescriptorSetLayout();
-	//CreateRenderPass(swapchain_format, &render_pass);
-
-	// 通用渲染管线
-	//CreatePipelineLayout(&layout);
-	//CreatePipeline(layout, render_pass, &pipeline);
-	// 骨骼模型渲染管线
-	//CreateBoneAnimModelPipelineLayout(&bone_model_pipeline_layout);
-	//CreateBoneAnimModelPipeline(bone_model_pipeline_layout, render_pass, &bone_model_pipeline);
-
-	//// 创建帧缓冲
-	//CreateFrameBuffer();
 
 	//// 创建命令池和命令缓冲区
 	CreateCmdPool();
@@ -126,7 +116,7 @@ int VulkanEngine::InitVulkan(SDL_Window* window)
 	return 0;
 }
 
-void VulkanEngine::WaitPrevFrame(uint8_t frame_index)
+void VulkanEngine::WaitPrevFrame(uint8_t frame_index) const
 {
 	// 等待前一帧
 	vkWaitForFences(device, 1, &in_flight_fences[frame_index], VK_TRUE, UINT64_MAX);
@@ -262,6 +252,7 @@ int VulkanEngine::CreateQueue()
 {
 	graphics_queue_index = FindQueueFamiles(VK_QUEUE_GRAPHICS_BIT);
 	present_queue_index = FindSurfaceSupportQueueFamily(surface);
+	computer_queue_index = FindQueueFamiles(VK_QUEUE_COMPUTE_BIT);
 
 	return 0;
 }
@@ -279,6 +270,7 @@ int VulkanEngine::CreateLogicalDevice()
 	std::vector<VkDeviceQueueCreateInfo> queue_create_infos{};
 	std::set<uint32_t> queue_familes_index = {
 		graphics_queue_index,
+		computer_queue_index,
 		present_queue_index
 	};
 	float priority = 1.f;
@@ -651,7 +643,7 @@ uint32_t VulkanEngine::FindSurfaceSupportQueueFamily(VkSurfaceKHR surface)
 	return -1;
 }
 
-int VulkanEngine::CreateShaderModule(const char* shader_file, VkShaderModule* shader_module_ptr)
+int VulkanEngine::CreateShaderModule(const char* shader_file, VkShaderModule* shader_module_ptr) const
 {
 	std::ifstream file(shader_file, std::ios::ate | std::ios::binary);
 	std::vector<char> code_buf;

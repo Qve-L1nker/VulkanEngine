@@ -138,6 +138,7 @@
     <ClCompile Include="Model.cpp" />
     <ClCompile Include="ResourcesManager.cpp" />
     <ClCompile Include="TestModel.cpp" />
+    <ClCompile Include="VkComputer.cpp" />
     <ClCompile Include="VkRenderer.cpp" />
     <ClCompile Include="VulkanEngine.cpp" />
   </ItemGroup>
@@ -150,6 +151,7 @@
     <ClInclude Include="Model.h" />
     <ClInclude Include="ResourcesManager.h" />
     <ClInclude Include="TestModel.h" />
+    <ClInclude Include="VkComputer.h" />
     <ClInclude Include="VkRenderer.h" />
     <ClInclude Include="VulkanEngine.h" />
   </ItemGroup>

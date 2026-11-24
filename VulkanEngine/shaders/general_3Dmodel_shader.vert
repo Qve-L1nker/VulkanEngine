@@ -1,5 +1,11 @@
 #version 450
 
+struct InstanceData
+{
+    vec3 position;
+    vec3 vector;
+};
+
 layout(location = 0) in vec3 in_positions;     // 顶点位置
 layout(location = 1) in vec3 in_normal;        // 法线
 layout(location = 2) in vec2 in_texCoord;      // UV坐标
@@ -24,6 +30,11 @@ layout(set = 2, binding = 0) readonly buffer BoneMatrixSSBO
 {
 	mat4 array[100];
 } BoneMatrix;
+
+layout(std140, set = 3, binding = 0) readonly buffer InstanceArraySSBO
+{
+	InstanceData array[];
+} InstanceArray;
 
 layout(push_constant) uniform PushContants{
 	layout(offset = 0) mat4 model_mat;
@@ -53,14 +64,31 @@ void main()
     }
 
     mat3 X_rot = mat3(
-        1.0,        0.0,       0.0,
-        0.0,  cos(PI/2),  sin(PI/2),
-        0.0, -sin(PI/2),  cos(PI/2)
+        1.0,        0.0,      0.0,
+        0.0,  cos(PI/2), sin(PI/2),
+        0.0, -sin(PI/2), cos(PI/2)
     );
 
     final_mat = mat4(X_rot) * final_mat;
 
-	gl_Position = ubo.proj * ubo.view * obj.model_mat * final_mat * vec4(in_positions, 1.0);
+    // 计算实例化渲染的变换矩阵，根据不同实例的数据(InstanceData)计算位移、旋转、缩放
+    mat4 instance_mat = mat4(1.0);
+    if (bool(bitfieldExtract(obj.mesh_flags, 1, 1)))
+    {
+        vec3 instance_vector = normalize(InstanceArray.array[gl_InstanceIndex].vector);
+        vec3 instance_position = InstanceArray.array[gl_InstanceIndex].position;
+        vec3 mat3_x = cross(vec3(0.0, 0.0, 1.0), instance_vector);
+        vec3 mat3_y = -instance_vector;
+        vec3 mat3_z = cross(mat3_x, mat3_y);
+        instance_mat = mat4(mat3(mat3_x,mat3_y,mat3_z));
+        instance_mat[3] = vec4(instance_position, 1.0);
+    }
+
+    mat4 P = ubo.proj;
+    mat4 V = ubo.view;
+    mat4 M = instance_mat * obj.model_mat;
+
+	gl_Position = P * V * M * final_mat * vec4(in_positions, 1.0);
 
 	fragNormal = (obj.model_mat * final_mat * vec4(in_normal, 0.0)).xyz;
     if (!bool(isnan(in_tangent))) {fragTangent = (obj.model_mat * final_mat * vec4(in_tangent, 0.0)).xyz;}

@@ -39,6 +39,9 @@
     <ClCompile Include="ResourcesManager.cpp">
       <Filter>源文件</Filter>
     </ClCompile>
+    <ClCompile Include="VkComputer.cpp">
+      <Filter>源文件</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="VulkanEngine.h">
@@ -69,6 +72,9 @@
       <Filter>头文件</Filter>
     </ClInclude>
     <ClInclude Include="GlobalObject.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="VkComputer.h">
       <Filter>头文件</Filter>
     </ClInclude>
   </ItemGroup>

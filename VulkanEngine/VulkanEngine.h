@@ -101,7 +101,7 @@ public:
 	// 初始化自定义的vulkan引擎
 	int InitVulkan(SDL_Window* window);
 	// 等待索引的帧绘制完毕
-	void WaitPrevFrame(uint8_t frame_index);
+	void WaitPrevFrame(uint8_t frame_index) const;
 	// 销毁vulkan引擎
 	void Destroy();
 
@@ -119,6 +119,8 @@ public:
 	VkQueue graphicsqueue;  // 图形能力的队列句柄
 	uint32_t present_queue_index;
 	VkQueue presentqueue;   // 呈现能力的队列句柄
+	uint32_t computer_queue_index;
+	VkQueue computerqueue;   // 计算能力的队列句柄
 
 	// 交换链
 	VkSwapchainKHR swapchain;
@@ -253,7 +255,7 @@ public:
 	 * @param shader_module_ptr - 存放着色器模块的地方
 	 * @return 成功则返回0，否则返回1
 	 */
-	int CreateShaderModule(const char* shader_file, VkShaderModule* shader_module_ptr);
+	int CreateShaderModule(const char* shader_file, VkShaderModule* shader_module_ptr) const;
 
 	/**
 	 * @brief 创建描述符集布局

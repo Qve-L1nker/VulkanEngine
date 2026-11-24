@@ -3,10 +3,11 @@
 #include "Model.h"
 #include "Log_about.h"
 #include "VkRenderer.h"
+#include "GlobalObject.h"
 
-int VkRenderer::Init(SDL_Window* window)
+int VkRenderer::Init()
 {
-	vk_engine.InitVulkan(window);
+	vk_engine = &Global_vk_engine;
 
 	VulkanEngine::TextVertex full_screen_vertex[4] = {
 		{{-1.f, 1.f}, {0.f, 1.f}, 0, 0},
@@ -18,28 +19,28 @@ int VkRenderer::Init(SDL_Window* window)
 
 	// 创建全屏四边形顶点缓冲区
 	constexpr VkDeviceSize vertex_size = sizeof(VulkanEngine::TextVertex) * 4;
-	if (vk_engine.CreateBuffer(vertex_size,
+	if (vk_engine->CreateBuffer(vertex_size,
 		VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
 		&full_screen_rect_vertex, &full_screen_rect_vertex_mem))
 	{
 		SDL_Log(LOG_ERROR("Failed to create full screen rect vertex buffer!"));
 	}
-	if (vk_engine.Write2BufferByStage(full_screen_rect_vertex, full_screen_vertex, vertex_size))
+	if (vk_engine->Write2BufferByStage(full_screen_rect_vertex, full_screen_vertex, vertex_size))
 	{
 		SDL_Log(LOG_ERROR("Failed to that write full screen rect vertex data to vertex buffer!"));
 	}
 
 	// 创建全屏四边形索引缓冲区
 	constexpr VkDeviceSize index_size = sizeof(uint32_t) * 6;
-	if (vk_engine.CreateBuffer(index_size,
+	if (vk_engine->CreateBuffer(index_size,
 		VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
 		&full_screen_rect_index, &full_screen_rect_index_mem))
 	{
 		SDL_Log(LOG_ERROR("Failed to create full screen rect index buffer!"));
 	}
-	if (vk_engine.Write2BufferByStage(full_screen_rect_index, full_screen_index, index_size))
+	if (vk_engine->Write2BufferByStage(full_screen_rect_index, full_screen_index, index_size))
 	{
 		SDL_Log(LOG_ERROR("Failed to that write full screen rect index data to index buffer!"));
 	}
@@ -50,7 +51,7 @@ int VkRenderer::Init(SDL_Window* window)
 	CreateGeneral3DModelRenderPass();
 	CreatePostProcessRenderPass();
 
-	vk_engine.CreateSwapchainFrameBuffer(post_process_renderpass);
+	vk_engine->CreateSwapchainFrameBuffer(post_process_renderpass);
 
 	CreateGeneral3DModelRenderSystem();
 	CreatePostProcessRenderSystem();
@@ -66,12 +67,12 @@ int VkRenderer::Init(SDL_Window* window)
 	VkResult result;
 
 	// 重置命令缓冲区并开始记录命令
-	vkResetCommandBuffer(vk_engine.cmd_bufs[vk_engine.current_frame], 0);
+	vkResetCommandBuffer(vk_engine->cmd_bufs[vk_engine->current_frame], 0);
 	VkCommandBufferBeginInfo buf_begin_info{};
 	buf_begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	buf_begin_info.flags = 0;
 	buf_begin_info.pInheritanceInfo = nullptr;
-	result = vkBeginCommandBuffer(vk_engine.cmd_bufs[vk_engine.current_frame], &buf_begin_info);
+	result = vkBeginCommandBuffer(vk_engine->cmd_bufs[vk_engine->current_frame], &buf_begin_info);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Begin recording Command Buffer!(Error: %d)"), result);
@@ -81,7 +82,7 @@ int VkRenderer::Init(SDL_Window* window)
 	UpdateHUD(temp_fps);
 
 	// 结束记录命令
-	result = vkEndCommandBuffer(vk_engine.cmd_bufs[vk_engine.current_frame]);
+	result = vkEndCommandBuffer(vk_engine->cmd_bufs[vk_engine->current_frame]);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to recording Command Buffer!(Error: %d)"), result);
@@ -90,21 +91,20 @@ int VkRenderer::Init(SDL_Window* window)
 
 	// 提交命令
 	VkSubmitInfo submit_info{};
-	VkPipelineStageFlags wait_stages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
 
 	submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	submit_info.waitSemaphoreCount = 0;
 	submit_info.pWaitSemaphores = nullptr;
-	submit_info.pWaitDstStageMask = wait_stages;
+	submit_info.pWaitDstStageMask = nullptr;
 	submit_info.commandBufferCount = 1;
-	submit_info.pCommandBuffers = &vk_engine.cmd_bufs[vk_engine.current_frame];
+	submit_info.pCommandBuffers = &vk_engine->cmd_bufs[vk_engine->current_frame];
 	submit_info.signalSemaphoreCount = 0;
 	submit_info.pSignalSemaphores = nullptr;
 
-	result = vkQueueSubmit(vk_engine.graphicsqueue, 1, &submit_info, VK_NULL_HANDLE);
+	result = vkQueueSubmit(vk_engine->graphicsqueue, 1, &submit_info, VK_NULL_HANDLE);
 	if (result != VK_SUCCESS)
 	{
-		SDL_Log(LOG_ERROR("Failed to Submit Draw Command!(Error: %d)"), result);
+		SDL_Log(LOG_ERROR("Failed to Submit HUD Init Draw Command!(Error: %d)"), result);
 		return 1;
 	}
 
@@ -113,35 +113,33 @@ int VkRenderer::Init(SDL_Window* window)
 
 void VkRenderer::Destroy()
 {
-	HUD_component.Destroy(vk_engine);
+	HUD_component.Destroy(*vk_engine);
 
 	DestroyTextRenderSystem();
 	DestroyPostProcessRenderSystem();
 	DestroyGeneral3DModelRenderSystem();
 
-	vkDestroyRenderPass(vk_engine.device, post_process_renderpass, nullptr);
-	vkDestroyRenderPass(vk_engine.device, general_3Dmodel_renderpass, nullptr);
+	vkDestroyRenderPass(vk_engine->device, post_process_renderpass, nullptr);
+	vkDestroyRenderPass(vk_engine->device, general_3Dmodel_renderpass, nullptr);
 
-	vk_engine.DestroyBuffer(full_screen_rect_index, full_screen_rect_index_mem);
-	vk_engine.DestroyBuffer(full_screen_rect_vertex, full_screen_rect_vertex_mem);
-
-	vk_engine.Destroy();
+	vk_engine->DestroyBuffer(full_screen_rect_index, full_screen_rect_index_mem);
+	vk_engine->DestroyBuffer(full_screen_rect_vertex, full_screen_rect_vertex_mem);
 }
 
 int VkRenderer::BeginDraw()
 {
 	VkResult result;
 
+	// 等待计算命令处理完毕
+	GlobalVkComputer().WaitComputeFence(vk_engine->current_frame);
 	// 等待前一帧
-	vk_engine.WaitPrevFrame(vk_engine.current_frame);
-	/*vkWaitForFences(device, 1, &in_flight_fence, VK_TRUE, UINT64_MAX);
-	vkResetFences(device, 1, &in_flight_fence);*/
+	//vk_engine->WaitPrevFrame(vk_engine->current_frame);
 
 	// 获取可用的交换链图像索引
-	vkAcquireNextImageKHR(vk_engine.device, vk_engine.swapchain, UINT64_MAX, vk_engine.image_available_semaphores[vk_engine.current_frame], VK_NULL_HANDLE, &swapchain_image_index);
+	vkAcquireNextImageKHR(vk_engine->device, vk_engine->swapchain, UINT64_MAX, vk_engine->image_available_semaphores[vk_engine->current_frame], VK_NULL_HANDLE, &swapchain_image_index);
 
 	// 重置命令缓冲区
-	vkResetCommandBuffer(vk_engine.cmd_bufs[vk_engine.current_frame], 0);
+	vkResetCommandBuffer(vk_engine->cmd_bufs[vk_engine->current_frame], 0);
 
 	// 开始命令记录
 	//std::array<VkClearValue, 2> clear_values{};
@@ -152,7 +150,7 @@ int VkRenderer::BeginDraw()
 	buf_begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	buf_begin_info.flags = 0;
 	buf_begin_info.pInheritanceInfo = nullptr;
-	result = vkBeginCommandBuffer(vk_engine.cmd_bufs[vk_engine.current_frame], &buf_begin_info);
+	result = vkBeginCommandBuffer(vk_engine->cmd_bufs[vk_engine->current_frame], &buf_begin_info);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Begin recording Command Buffer!(Error: %d)"), result);
@@ -165,9 +163,10 @@ int VkRenderer::BeginDraw()
 int VkRenderer::EndDraw()
 {
 	VkResult result;
+	uint8_t cur_frame_idx = vk_engine->current_frame;
 
-	//vkCmdEndRenderPass(vk_engine.cmd_bufs[vk_engine.current_frame]);
-	result = vkEndCommandBuffer(vk_engine.cmd_bufs[vk_engine.current_frame]);
+	//vkCmdEndRenderPass(vk_engine->cmd_bufs[vk_engine->current_frame]);
+	result = vkEndCommandBuffer(vk_engine->cmd_bufs[cur_frame_idx]);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to recording Command Buffer!(Error: %d)"), result);
@@ -176,20 +175,20 @@ int VkRenderer::EndDraw()
 
 	// 提交命令
 	VkSubmitInfo submit_info{};
-	VkSemaphore wait_semaphores[] = { vk_engine.image_available_semaphores[vk_engine.current_frame] };
-	VkPipelineStageFlags wait_stages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-	VkSemaphore signal_semaphore[] = { vk_engine.render_finished_semaphores[vk_engine.current_frame] };
+	VkSemaphore wait_semaphores[] = { vk_engine->image_available_semaphores[cur_frame_idx], GlobalVkComputer().finish_boids_update_semaphores[cur_frame_idx] };
+	VkPipelineStageFlags wait_stages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT };
+	VkSemaphore signal_semaphore[] = { vk_engine->render_finished_semaphores[cur_frame_idx] };
 
 	submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit_info.waitSemaphoreCount = 1;
+	submit_info.waitSemaphoreCount = 2;
 	submit_info.pWaitSemaphores = wait_semaphores;
 	submit_info.pWaitDstStageMask = wait_stages;
 	submit_info.commandBufferCount = 1;
-	submit_info.pCommandBuffers = &vk_engine.cmd_bufs[vk_engine.current_frame];
+	submit_info.pCommandBuffers = &vk_engine->cmd_bufs[cur_frame_idx];
 	submit_info.signalSemaphoreCount = 1;
 	submit_info.pSignalSemaphores = signal_semaphore;
 
-	result = vkQueueSubmit(vk_engine.graphicsqueue, 1, &submit_info, vk_engine.in_flight_fences[vk_engine.current_frame]);
+	result = vkQueueSubmit(vk_engine->graphicsqueue, 1, &submit_info, vk_engine->in_flight_fences[cur_frame_idx]);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Submit Draw Command!(Error: %d)"), result);
@@ -202,20 +201,20 @@ int VkRenderer::EndDraw()
 	present_info.waitSemaphoreCount = 1;
 	present_info.pWaitSemaphores = signal_semaphore;
 
-	VkSwapchainKHR swapchains[] = { vk_engine.swapchain };
+	VkSwapchainKHR swapchains[] = { vk_engine->swapchain };
 	present_info.swapchainCount = 1;
 	present_info.pSwapchains = swapchains;
 	present_info.pImageIndices = &swapchain_image_index;
 	present_info.pResults = nullptr;
 
-	result = vkQueuePresentKHR(vk_engine.presentqueue, &present_info);
+	result = vkQueuePresentKHR(vk_engine->presentqueue, &present_info);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Present images!(Error: %d)"), result);
 		return 1;
 	}
 
-	vk_engine.current_frame = (vk_engine.current_frame + 1) & 1;
+	vk_engine->current_frame = (vk_engine->current_frame + 1) & 1;
 
 	return 0;
 }
@@ -232,27 +231,27 @@ int VkRenderer::BeginGeneral3DRenderPass()
 	render_pass_info.renderPass = general_3Dmodel_renderpass;
 	render_pass_info.framebuffer = offscreen_render_HDR_framebuf;
 	render_pass_info.renderArea.offset = { 0,0 };
-	render_pass_info.renderArea.extent = vk_engine.swapchain_extent;
+	render_pass_info.renderArea.extent = vk_engine->swapchain_extent;
 	render_pass_info.clearValueCount = static_cast<uint32_t>(clear_values.size());
 	render_pass_info.pClearValues = clear_values.data();
 
-	vkCmdBeginRenderPass(vk_engine.cmd_bufs[vk_engine.current_frame], &render_pass_info, VK_SUBPASS_CONTENTS_INLINE);
+	vkCmdBeginRenderPass(vk_engine->cmd_bufs[vk_engine->current_frame], &render_pass_info, VK_SUBPASS_CONTENTS_INLINE);
 
 	// 绑定视图窗口和裁剪矩形
 	VkViewport& view_port = this->view_port;
 	view_port.x = 0;
 	view_port.y = 0;
-	view_port.width = static_cast<float>(vk_engine.swapchain_extent.width);
-	view_port.height = static_cast<float>(vk_engine.swapchain_extent.height);
+	view_port.width = static_cast<float>(vk_engine->swapchain_extent.width);
+	view_port.height = static_cast<float>(vk_engine->swapchain_extent.height);
 	view_port.minDepth = 0.f;
 	view_port.maxDepth = 1.f;
 
 	VkRect2D& scissor = this->scissor;
 	scissor.offset = { 0,0 };
-	scissor.extent = vk_engine.swapchain_extent;
+	scissor.extent = vk_engine->swapchain_extent;
 
-	vkCmdSetViewport(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, &view_port);
-	vkCmdSetScissor(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, &scissor);
+	vkCmdSetViewport(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, &view_port);
+	vkCmdSetScissor(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, &scissor);
 
 	return 0;
 }
@@ -265,45 +264,45 @@ int VkRenderer::BeginPostProcessRenderPass()
 	VkRenderPassBeginInfo render_pass_info{};
 	render_pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	render_pass_info.renderPass = post_process_renderpass;
-	render_pass_info.framebuffer = vk_engine.swapchain_frame_buffers[swapchain_image_index];
+	render_pass_info.framebuffer = vk_engine->swapchain_frame_buffers[swapchain_image_index];
 	render_pass_info.renderArea.offset = { 0,0 };
-	render_pass_info.renderArea.extent = vk_engine.swapchain_extent;
+	render_pass_info.renderArea.extent = vk_engine->swapchain_extent;
 	render_pass_info.clearValueCount = 1;
 	render_pass_info.pClearValues = clear_values;
 
-	vkCmdBeginRenderPass(vk_engine.cmd_bufs[vk_engine.current_frame], &render_pass_info, VK_SUBPASS_CONTENTS_INLINE);
+	vkCmdBeginRenderPass(vk_engine->cmd_bufs[vk_engine->current_frame], &render_pass_info, VK_SUBPASS_CONTENTS_INLINE);
 
 	// 绑定视图窗口和裁剪矩形
 	VkViewport& view_port = this->view_port;
 	view_port.x = 0;
 	view_port.y = 0;
-	view_port.width = static_cast<float>(vk_engine.swapchain_extent.width);
-	view_port.height = static_cast<float>(vk_engine.swapchain_extent.height);
+	view_port.width = static_cast<float>(vk_engine->swapchain_extent.width);
+	view_port.height = static_cast<float>(vk_engine->swapchain_extent.height);
 	view_port.minDepth = 0.f;
 	view_port.maxDepth = 1.f;
 
 	VkRect2D& scissor = this->scissor;
 	scissor.offset = { 0,0 };
-	scissor.extent = vk_engine.swapchain_extent;
+	scissor.extent = vk_engine->swapchain_extent;
 
-	vkCmdSetViewport(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, &view_port);
-	vkCmdSetScissor(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, &scissor);
+	vkCmdSetViewport(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, &view_port);
+	vkCmdSetScissor(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, &scissor);
 
 	return 0;
 }
 
 int VkRenderer::EndRenderPass()
 {
-	vkCmdEndRenderPass(vk_engine.cmd_bufs[vk_engine.current_frame]);
+	vkCmdEndRenderPass(vk_engine->cmd_bufs[vk_engine->current_frame]);
 
 	return 0;
 }
 
-int VkRenderer::DrawModel(Model& model, Camera& camera)
+int VkRenderer::DrawModel(Model& model, Camera& camera, uint32_t instance_count)
 {
 	model.trans_mat[3] = glm::vec4(model.position, 1.f);
-	VkCommandBuffer cmd_buf = vk_engine.cmd_bufs[vk_engine.current_frame];
-	uint8_t cur_frame_idx = vk_engine.current_frame;
+	VkCommandBuffer cmd_buf = vk_engine->cmd_bufs[vk_engine->current_frame];
+	uint8_t cur_frame_idx = vk_engine->current_frame;
 	
 	vkCmdBindDescriptorSets(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, general_3Dmodel_render_system.pipeline_layout, 0, 1, &camera.MVPubo_descriptor_set[cur_frame_idx], 0, nullptr);
 	vkCmdPushConstants(cmd_buf, general_3Dmodel_render_system.pipeline_layout,
@@ -319,15 +318,25 @@ int VkRenderer::DrawModel(Model& model, Camera& camera)
 	{
 		model.bone_component->SyncBonesMatrixToUBO(cur_frame_idx);
 		bone_martix_ssbo = model.bone_component->bones_matrix_set[cur_frame_idx];
-		des_sets_count = 2;
+		des_sets_count += 1;
+	}
+
+	uint32_t vertex_flags = 0;
+	uint32_t texture_flags = 0;
+	// 如果需要实例化渲染，则设置顶点标志位
+	if (instance_count > 1)
+	{
+		vertex_flags |= 0x2;
+		vkCmdBindDescriptorSets(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, general_3Dmodel_render_system.pipeline_layout, 3, 1, &GlobalVkComputer().boids_algorithm_set[cur_frame_idx], 0, nullptr);
 	}
 
 	// 绘制渲染每一个网格
 	for (const ModelMesh& mesh : model.vertex_meshs)
 	{
 		VkPipeline pipeline = nullptr;
-		uint32_t vertex_flags = mesh.vertex_flags & 0xffff;
-		uint32_t texture_flags = (mesh.vertex_flags >> 16) & 0xffff;
+
+		vertex_flags |= mesh.vertex_flags & 0xffff;
+		texture_flags |= (mesh.vertex_flags >> 16) & 0xffff;
 
 		switch (mesh.vertex_flags)
 		{
@@ -347,6 +356,7 @@ int VkRenderer::DrawModel(Model& model, Camera& camera)
 			pipeline = vertex_pipeline;
 			break;
 		}
+
 
 		// 绑定通用3D模型渲染管线
 		vkCmdBindPipeline(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
@@ -381,7 +391,7 @@ int VkRenderer::DrawModel(Model& model, Camera& camera)
 		vkCmdBindIndexBuffer(cmd_buf, mesh.index_buf, 0, VK_INDEX_TYPE_UINT32);
 
 		// 记录绘制索引命令
-		vkCmdDrawIndexed(cmd_buf, mesh.indices_size, 1, 0, 0, 0);
+		vkCmdDrawIndexed(cmd_buf, mesh.indices_size, instance_count, 0, 0, 0);
 	}
 
 	return 0;
@@ -400,32 +410,32 @@ int VkRenderer::DrawText(VkDescriptorSet text_img_set, TextColor color, VkRect2D
 
 	VkRect2D scissor_rect = scissor;
 
-	vkCmdSetViewport(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, &view_port);
-	vkCmdSetScissor(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, &scissor_rect);
+	vkCmdSetViewport(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, &view_port);
+	vkCmdSetScissor(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, &scissor_rect);
 
-	/*vkCmdPushConstants(vk_engine.cmd_bufs[vk_engine.current_frame], txt_layout,
+	/*vkCmdPushConstants(vk_engine->cmd_bufs[vk_engine->current_frame], txt_layout,
 		VK_SHADER_STAGE_VERTEX_BIT,
 		0, sizeof(glm::uvec2),
 		fps
 	);*/
 
 	// 绑定文本渲染管线
-	vkCmdBindPipeline(vk_engine.cmd_bufs[vk_engine.current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, txt_pipeline);
+	vkCmdBindPipeline(vk_engine->cmd_bufs[vk_engine->current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, txt_pipeline);
 
 	// 绑定描述符集
 	VkDescriptorSet descriptor_sets[] = { text_img_set };
-	vkCmdBindDescriptorSets(vk_engine.cmd_bufs[vk_engine.current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, txt_layout, 0, 1, descriptor_sets, 0, nullptr);
+	vkCmdBindDescriptorSets(vk_engine->cmd_bufs[vk_engine->current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, txt_layout, 0, 1, descriptor_sets, 0, nullptr);
 
 	// 绑定顶点缓冲区
 	VkBuffer vertex_buffers[] = { full_screen_rect_vertex };
 	VkDeviceSize offsets[] = { 0 };
-	vkCmdBindVertexBuffers(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, vertex_buffers, offsets);
+	vkCmdBindVertexBuffers(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, vertex_buffers, offsets);
 
 	// 绑定索引缓冲区
-	vkCmdBindIndexBuffer(vk_engine.cmd_bufs[vk_engine.current_frame], full_screen_rect_index, 0, VK_INDEX_TYPE_UINT32);
+	vkCmdBindIndexBuffer(vk_engine->cmd_bufs[vk_engine->current_frame], full_screen_rect_index, 0, VK_INDEX_TYPE_UINT32);
 
 	// 记录绘制索引命令
-	vkCmdDrawIndexed(vk_engine.cmd_bufs[vk_engine.current_frame], full_screen_rect_index_size, 1, 0, 0, 0);
+	vkCmdDrawIndexed(vk_engine->cmd_bufs[vk_engine->current_frame], full_screen_rect_index_size, 1, 0, 0, 0);
 
 	return 0;
 }
@@ -433,22 +443,22 @@ int VkRenderer::DrawText(VkDescriptorSet text_img_set, TextColor color, VkRect2D
 int VkRenderer::DrawPostProcess()
 {
 	// 绑定文本渲染管线
-	vkCmdBindPipeline(vk_engine.cmd_bufs[vk_engine.current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, post_process_render_system.pipeline);
+	vkCmdBindPipeline(vk_engine->cmd_bufs[vk_engine->current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, post_process_render_system.pipeline);
 
 	// 绑定描述符集
 	VkDescriptorSet descriptor_sets[] = { offscreen_HDR_descript_set };
-	vkCmdBindDescriptorSets(vk_engine.cmd_bufs[vk_engine.current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, post_process_render_system.pipeline_layout, 0, 1, descriptor_sets, 0, nullptr);
+	vkCmdBindDescriptorSets(vk_engine->cmd_bufs[vk_engine->current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, post_process_render_system.pipeline_layout, 0, 1, descriptor_sets, 0, nullptr);
 
 	// 绑定顶点缓冲区
 	VkBuffer vertex_buffers[] = { full_screen_rect_vertex };
 	VkDeviceSize offsets[] = { 0 };
-	vkCmdBindVertexBuffers(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, vertex_buffers, offsets);
+	vkCmdBindVertexBuffers(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, vertex_buffers, offsets);
 
 	// 绑定索引缓冲区
-	vkCmdBindIndexBuffer(vk_engine.cmd_bufs[vk_engine.current_frame], full_screen_rect_index, 0, VK_INDEX_TYPE_UINT32);
+	vkCmdBindIndexBuffer(vk_engine->cmd_bufs[vk_engine->current_frame], full_screen_rect_index, 0, VK_INDEX_TYPE_UINT32);
 
 	// 记录绘制索引命令
-	vkCmdDrawIndexed(vk_engine.cmd_bufs[vk_engine.current_frame], full_screen_rect_index_size, 1, 0, 0, 0);
+	vkCmdDrawIndexed(vk_engine->cmd_bufs[vk_engine->current_frame], full_screen_rect_index_size, 1, 0, 0, 0);
 
 	return 0;
 }
@@ -475,38 +485,38 @@ int VkRenderer::UpdateHUD(const char* fps)
 	render_pass_info.clearValueCount = 1;
 	render_pass_info.pClearValues = clear_values;
 
-	vkCmdBeginRenderPass(vk_engine.cmd_bufs[vk_engine.current_frame], &render_pass_info, VK_SUBPASS_CONTENTS_INLINE);
+	vkCmdBeginRenderPass(vk_engine->cmd_bufs[vk_engine->current_frame], &render_pass_info, VK_SUBPASS_CONTENTS_INLINE);
 
 	// 绑定视图窗口和裁剪矩形
-	vkCmdSetViewport(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, &HUD_component.view_port);
-	vkCmdSetScissor(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, &HUD_component.scissor);
+	vkCmdSetViewport(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, &HUD_component.view_port);
+	vkCmdSetScissor(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, &HUD_component.scissor);
 
-	vkCmdPushConstants(vk_engine.cmd_bufs[vk_engine.current_frame], txt_layout,
+	vkCmdPushConstants(vk_engine->cmd_bufs[vk_engine->current_frame], txt_layout,
 		VK_SHADER_STAGE_VERTEX_BIT,
 		0, sizeof(glm::uvec2),
 		fps
 	);
 
 	// 绑定文本渲染管线
-	vkCmdBindPipeline(vk_engine.cmd_bufs[vk_engine.current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, HUD_component.HUD_render_system.pipeline);
+	vkCmdBindPipeline(vk_engine->cmd_bufs[vk_engine->current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, HUD_component.HUD_render_system.pipeline);
 
 	// 绑定描述符集
 	VkDescriptorSet descriptor_sets[] = { HUD_component.number_txt_tex_set};
-	vkCmdBindDescriptorSets(vk_engine.cmd_bufs[vk_engine.current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, HUD_component.HUD_render_system.pipeline_layout, 0, 1, descriptor_sets, 0, nullptr);
+	vkCmdBindDescriptorSets(vk_engine->cmd_bufs[vk_engine->current_frame], VK_PIPELINE_BIND_POINT_GRAPHICS, HUD_component.HUD_render_system.pipeline_layout, 0, 1, descriptor_sets, 0, nullptr);
 
 	// 绑定顶点缓冲区
 	VkBuffer vertex_buffers[] = { HUD_component.vertex_buf};
 	VkDeviceSize offsets[] = { 0 };
-	vkCmdBindVertexBuffers(vk_engine.cmd_bufs[vk_engine.current_frame], 0, 1, vertex_buffers, offsets);
+	vkCmdBindVertexBuffers(vk_engine->cmd_bufs[vk_engine->current_frame], 0, 1, vertex_buffers, offsets);
 
 	// 绑定索引缓冲区
-	vkCmdBindIndexBuffer(vk_engine.cmd_bufs[vk_engine.current_frame], HUD_component.index_buf, 0, VK_INDEX_TYPE_UINT32);
+	vkCmdBindIndexBuffer(vk_engine->cmd_bufs[vk_engine->current_frame], HUD_component.index_buf, 0, VK_INDEX_TYPE_UINT32);
 
 	// 记录绘制索引命令
-	vkCmdDrawIndexed(vk_engine.cmd_bufs[vk_engine.current_frame], HUD_component.index_size, 1, 0, 0, 0);
+	vkCmdDrawIndexed(vk_engine->cmd_bufs[vk_engine->current_frame], HUD_component.index_size, 1, 0, 0, 0);
 
 	// 结束渲染通道
-	vkCmdEndRenderPass(vk_engine.cmd_bufs[vk_engine.current_frame]);
+	vkCmdEndRenderPass(vk_engine->cmd_bufs[vk_engine->current_frame]);
 
 	return 0;
 }
@@ -527,7 +537,7 @@ int VkRenderer::CreateGeneral3DModelRenderPass()
 	HDR_color_attachment.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	VkAttachmentDescription depth_attachment{};
-	depth_attachment.format = vk_engine.FindDepthFormat();
+	depth_attachment.format = vk_engine->FindDepthFormat();
 	depth_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
 	depth_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 	depth_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -579,7 +589,7 @@ int VkRenderer::CreateGeneral3DModelRenderPass()
 	renderpass_info.dependencyCount = 2;
 	renderpass_info.pDependencies = dependency;
 
-	VkResult result = vkCreateRenderPass(vk_engine.device, &renderpass_info, nullptr, &general_3Dmodel_renderpass);
+	VkResult result = vkCreateRenderPass(vk_engine->device, &renderpass_info, nullptr, &general_3Dmodel_renderpass);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create general 3D model Render Pass!(Error code: %d)"), result);
@@ -607,7 +617,7 @@ int VkRenderer::CreateTextRenderSystem()
 	des_layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	des_layout_info.bindingCount = 1;
 	des_layout_info.pBindings = bindings;
-	result = vkCreateDescriptorSetLayout(vk_engine.device, &des_layout_info, nullptr, &txt_tex_descriptor_layout);
+	result = vkCreateDescriptorSetLayout(vk_engine->device, &des_layout_info, nullptr, &txt_tex_descriptor_layout);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to create text texture descriptor set layout!(Error: %d)"), result);
@@ -629,7 +639,7 @@ int VkRenderer::CreateTextRenderSystem()
 	layout_info.pushConstantRangeCount = 1;
 	layout_info.pPushConstantRanges = push_ranges;
 
-	result = vkCreatePipelineLayout(vk_engine.device, &layout_info, nullptr, &txt_layout);
+	result = vkCreatePipelineLayout(vk_engine->device, &layout_info, nullptr, &txt_layout);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to create text pipeline layout!(Error code: %d)"), result);
@@ -643,8 +653,8 @@ int VkRenderer::CreateTextRenderSystem()
 	//// 着色器模块阶段
 	VkShaderModule vert_shader_module;
 	VkShaderModule frag_shader_module;
-	if (vk_engine.CreateShaderModule("shaders/text_shader.vert.spv", &vert_shader_module)) { return 1; }
-	if (vk_engine.CreateShaderModule("shaders/text_shader.frag.spv", &frag_shader_module)) { return 1; }
+	if (vk_engine->CreateShaderModule("shaders/text_shader.vert.spv", &vert_shader_module)) { return 1; }
+	if (vk_engine->CreateShaderModule("shaders/text_shader.frag.spv", &frag_shader_module)) { return 1; }
 
 	// vertex shader 顶点着色器模块
 	shader_stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -804,7 +814,7 @@ int VkRenderer::CreateTextRenderSystem()
 	create_info.basePipelineHandle = VK_NULL_HANDLE;
 	create_info.basePipelineIndex = -1;
 
-	result = vkCreateGraphicsPipelines(vk_engine.device, VK_NULL_HANDLE, 1, &create_info, nullptr, &txt_pipeline);
+	result = vkCreateGraphicsPipelines(vk_engine->device, VK_NULL_HANDLE, 1, &create_info, nullptr, &txt_pipeline);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create txt render PipeLine!(Error code: %d)"), result);
@@ -812,11 +822,11 @@ int VkRenderer::CreateTextRenderSystem()
 	}
 
 	// 创建完管线后即可销毁着色器模块
-	vkDestroyShaderModule(vk_engine.device, vert_shader_module, nullptr);
-	vkDestroyShaderModule(vk_engine.device, frag_shader_module, nullptr);
+	vkDestroyShaderModule(vk_engine->device, vert_shader_module, nullptr);
+	vkDestroyShaderModule(vk_engine->device, frag_shader_module, nullptr);
 
 	//// 创建绑定文本纹理的描述符集
-	vk_engine.CreateDescriptorSets(txt_tex_descriptor_layout, vk_engine.descriptor_pool, &txt_tex_set);
+	vk_engine->CreateDescriptorSets(txt_tex_descriptor_layout, vk_engine->descriptor_pool, &txt_tex_set);
 
 	SDL_Log(LOG_SUCCESS("Successfully created Txt pipeline!"));
 	return 0;
@@ -824,9 +834,9 @@ int VkRenderer::CreateTextRenderSystem()
 
 void VkRenderer::DestroyTextRenderSystem()
 {
-	vkDestroyPipeline(vk_engine.device, txt_pipeline, nullptr);
-	vkDestroyPipelineLayout(vk_engine.device, txt_layout, nullptr);
-	vkDestroyDescriptorSetLayout(vk_engine.device, txt_tex_descriptor_layout, nullptr);
+	vkDestroyPipeline(vk_engine->device, txt_pipeline, nullptr);
+	vkDestroyPipelineLayout(vk_engine->device, txt_layout, nullptr);
+	vkDestroyDescriptorSetLayout(vk_engine->device, txt_tex_descriptor_layout, nullptr);
 }
 
 int VkRenderer::CreateGeneral3DModelRenderSystem()
@@ -834,7 +844,7 @@ int VkRenderer::CreateGeneral3DModelRenderSystem()
 	VkResult result;
 
 	// 创建用于存放3D渲染绘制结果的HDR图像
-	if (vk_engine.CreateImage(vk_engine.swapchain_extent.width, vk_engine.swapchain_extent.height,
+	if (vk_engine->CreateImage(vk_engine->swapchain_extent.width, vk_engine->swapchain_extent.height,
 		1,
 		VK_FORMAT_R16G16B16A16_UNORM,
 		VK_IMAGE_TILING_OPTIMAL,
@@ -845,7 +855,7 @@ int VkRenderer::CreateGeneral3DModelRenderSystem()
 		SDL_Log(LOG_ERROR("Failed to Create Post Process HDR Image!"));
 		return 1;
 	}
-	if (vk_engine.CreateImageView(
+	if (vk_engine->CreateImageView(
 		offscreen_HDR_img,
 		VK_FORMAT_R16G16B16A16_UNORM,
 		1,
@@ -861,16 +871,16 @@ int VkRenderer::CreateGeneral3DModelRenderSystem()
 
 	// frame buffer
 	VkFramebufferCreateInfo frame_buf_info{};
-	VkImageView framebuf_attachments[2] = { offscreen_HDR_view, vk_engine.depth_imgview };
+	VkImageView framebuf_attachments[2] = { offscreen_HDR_view, vk_engine->depth_imgview };
 	frame_buf_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
 	frame_buf_info.renderPass = general_3Dmodel_renderpass;
 	frame_buf_info.attachmentCount = 2;
 	frame_buf_info.pAttachments = framebuf_attachments;
-	frame_buf_info.width = vk_engine.swapchain_extent.width;
-	frame_buf_info.height = vk_engine.swapchain_extent.height;
+	frame_buf_info.width = vk_engine->swapchain_extent.width;
+	frame_buf_info.height = vk_engine->swapchain_extent.height;
 	frame_buf_info.layers = 1;
 
-	result = vkCreateFramebuffer(vk_engine.device, &frame_buf_info, nullptr, &offscreen_render_HDR_framebuf);
+	result = vkCreateFramebuffer(vk_engine->device, &frame_buf_info, nullptr, &offscreen_render_HDR_framebuf);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create HUD Framebuffer! (Error code: %d)"), result);
@@ -908,7 +918,7 @@ int VkRenderer::CreateGeneral3DModelDescriptorLayout()
 	layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	layout_info.bindingCount = 1;
 	layout_info.pBindings = bindings;
-	result = vkCreateDescriptorSetLayout(vk_engine.device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[0]);
+	result = vkCreateDescriptorSetLayout(vk_engine->device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[0]);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to create descriptor set layout!(Error: %d)"), result);
@@ -926,7 +936,7 @@ int VkRenderer::CreateGeneral3DModelDescriptorLayout()
 	layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	layout_info.bindingCount = 1;
 	layout_info.pBindings = bindings;
-	result = vkCreateDescriptorSetLayout(vk_engine.device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[1]);
+	result = vkCreateDescriptorSetLayout(vk_engine->device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[1]);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to create descriptor set layout!(Error: %d)"), result);
@@ -947,15 +957,20 @@ int VkRenderer::CreateGeneral3DModelPipelineLayout()
 	push_ranges[1].offset = 132;
 	push_ranges[1].size = sizeof(uint32_t);
 
-	VkDescriptorSetLayout des_layouts[] = { vk_engine.one_matrix_descriptor_layout, general_3Dmodel_render_system.descriptor_layout[0], general_3Dmodel_render_system.descriptor_layout[1]};
+	VkDescriptorSetLayout des_layouts[] = {
+		vk_engine->one_matrix_descriptor_layout,
+		general_3Dmodel_render_system.descriptor_layout[0],
+		general_3Dmodel_render_system.descriptor_layout[1],
+		GlobalVkComputer().boids_descriptor_layout
+	};
 	VkPipelineLayoutCreateInfo layout_info{};
 	layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-	layout_info.setLayoutCount = 3;
+	layout_info.setLayoutCount = 4;
 	layout_info.pSetLayouts = des_layouts;
 	layout_info.pushConstantRangeCount = 2;
 	layout_info.pPushConstantRanges = push_ranges;
 
-	VkResult result = vkCreatePipelineLayout(vk_engine.device, &layout_info, nullptr, &general_3Dmodel_render_system.pipeline_layout);
+	VkResult result = vkCreatePipelineLayout(vk_engine->device, &layout_info, nullptr, &general_3Dmodel_render_system.pipeline_layout);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to create general 3D model pipeline layout!(Error code: %d)"), result);
@@ -974,8 +989,8 @@ int VkRenderer::CreateGeneral3DModelPipeline()
 	//// 着色器模块阶段
 	VkShaderModule vert_shader_module;
 	VkShaderModule frag_shader_module;
-	if (vk_engine.CreateShaderModule("shaders/general_3Dmodel_shader.vert.spv", &vert_shader_module)) { return 1; }
-	if (vk_engine.CreateShaderModule("shaders/general_3Dmodel_shader.frag.spv", &frag_shader_module)) { return 1; }
+	if (vk_engine->CreateShaderModule("shaders/general_3Dmodel_shader.vert.spv", &vert_shader_module)) { return 1; }
+	if (vk_engine->CreateShaderModule("shaders/general_3Dmodel_shader.frag.spv", &frag_shader_module)) { return 1; }
 
 	// vertex shader 顶点着色器模块
 	shader_stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -1132,7 +1147,7 @@ int VkRenderer::CreateGeneral3DModelPipeline()
 	create_info.basePipelineHandle = VK_NULL_HANDLE;
 	create_info.basePipelineIndex = -1;
 
-	result = vkCreateGraphicsPipelines(vk_engine.device, VK_NULL_HANDLE, 1, &create_info, nullptr, &general_3Dmodel_render_system.pipeline);
+	result = vkCreateGraphicsPipelines(vk_engine->device, VK_NULL_HANDLE, 1, &create_info, nullptr, &general_3Dmodel_render_system.pipeline);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create general 3D model PipeLine!(Error code: %d)"), result);
@@ -1148,7 +1163,7 @@ int VkRenderer::CreateGeneral3DModelPipeline()
 	create_info.flags = VK_PIPELINE_CREATE_DERIVATIVE_BIT;
 	create_info.basePipelineHandle = general_3Dmodel_render_system.pipeline;
 
-	result = vkCreateGraphicsPipelines(vk_engine.device, VK_NULL_HANDLE, 1, &create_info, nullptr, &vertex_pipeline);
+	result = vkCreateGraphicsPipelines(vk_engine->device, VK_NULL_HANDLE, 1, &create_info, nullptr, &vertex_pipeline);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create general 3D model vertex PipeLine!(Error code: %d)"), result);
@@ -1165,7 +1180,7 @@ int VkRenderer::CreateGeneral3DModelPipeline()
 	create_info.flags = VK_PIPELINE_CREATE_DERIVATIVE_BIT;
 	create_info.basePipelineHandle = general_3Dmodel_render_system.pipeline;
 
-	result = vkCreateGraphicsPipelines(vk_engine.device, VK_NULL_HANDLE, 1, &create_info, nullptr, &tangent_vertex_pipeline);
+	result = vkCreateGraphicsPipelines(vk_engine->device, VK_NULL_HANDLE, 1, &create_info, nullptr, &tangent_vertex_pipeline);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create general 3D model tangent vertex PipeLine!(Error code: %d)"), result);
@@ -1183,7 +1198,7 @@ int VkRenderer::CreateGeneral3DModelPipeline()
 	create_info.flags = VK_PIPELINE_CREATE_DERIVATIVE_BIT;
 	create_info.basePipelineHandle = general_3Dmodel_render_system.pipeline;
 
-	result = vkCreateGraphicsPipelines(vk_engine.device, VK_NULL_HANDLE, 1, &create_info, nullptr, &bone_tangent_vertex_pipeline);
+	result = vkCreateGraphicsPipelines(vk_engine->device, VK_NULL_HANDLE, 1, &create_info, nullptr, &bone_tangent_vertex_pipeline);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create general 3D model bone tangent vertex PipeLine!(Error code: %d)"), result);
@@ -1203,7 +1218,7 @@ int VkRenderer::CreateGeneral3DModelPipeline()
 	create_info.flags = VK_PIPELINE_CREATE_DERIVATIVE_BIT;
 	create_info.basePipelineHandle = general_3Dmodel_render_system.pipeline;
 
-	result = vkCreateGraphicsPipelines(vk_engine.device, VK_NULL_HANDLE, 1, &create_info, nullptr, &bone_vertex_pipeline);
+	result = vkCreateGraphicsPipelines(vk_engine->device, VK_NULL_HANDLE, 1, &create_info, nullptr, &bone_vertex_pipeline);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create general 3D model bone vertex PipeLine!(Error code: %d)"), result);
@@ -1213,8 +1228,8 @@ int VkRenderer::CreateGeneral3DModelPipeline()
 
 
 	// 创建完管线后即可销毁着色器模块
-	vkDestroyShaderModule(vk_engine.device, vert_shader_module, nullptr);
-	vkDestroyShaderModule(vk_engine.device, frag_shader_module, nullptr);
+	vkDestroyShaderModule(vk_engine->device, vert_shader_module, nullptr);
+	vkDestroyShaderModule(vk_engine->device, frag_shader_module, nullptr);
 
 	SDL_Log(LOG_SUCCESS("Successfully created general 3D model Pipeline!"));
 	return 0;
@@ -1222,30 +1237,30 @@ int VkRenderer::CreateGeneral3DModelPipeline()
 
 void VkRenderer::DestroyGeneral3DModelRenderSystem()
 {
-	vkDestroyPipeline(vk_engine.device, bone_tangent_vertex_pipeline, nullptr);
-	vkDestroyPipeline(vk_engine.device, bone_vertex_pipeline, nullptr);
-	vkDestroyPipeline(vk_engine.device, tangent_vertex_pipeline, nullptr);
-	vkDestroyPipeline(vk_engine.device, vertex_pipeline, nullptr);
-	vkDestroyPipeline(vk_engine.device, general_3Dmodel_render_system.pipeline, nullptr);
-	vkDestroyPipelineLayout(vk_engine.device, general_3Dmodel_render_system.pipeline_layout, nullptr);
-	vkDestroyDescriptorSetLayout(vk_engine.device, general_3Dmodel_render_system.descriptor_layout[0], nullptr);
-	vkDestroyDescriptorSetLayout(vk_engine.device, general_3Dmodel_render_system.descriptor_layout[1], nullptr);
+	vkDestroyPipeline(vk_engine->device, bone_tangent_vertex_pipeline, nullptr);
+	vkDestroyPipeline(vk_engine->device, bone_vertex_pipeline, nullptr);
+	vkDestroyPipeline(vk_engine->device, tangent_vertex_pipeline, nullptr);
+	vkDestroyPipeline(vk_engine->device, vertex_pipeline, nullptr);
+	vkDestroyPipeline(vk_engine->device, general_3Dmodel_render_system.pipeline, nullptr);
+	vkDestroyPipelineLayout(vk_engine->device, general_3Dmodel_render_system.pipeline_layout, nullptr);
+	vkDestroyDescriptorSetLayout(vk_engine->device, general_3Dmodel_render_system.descriptor_layout[0], nullptr);
+	vkDestroyDescriptorSetLayout(vk_engine->device, general_3Dmodel_render_system.descriptor_layout[1], nullptr);
 
-	vkDestroyFramebuffer(vk_engine.device, offscreen_render_HDR_framebuf, nullptr);
+	vkDestroyFramebuffer(vk_engine->device, offscreen_render_HDR_framebuf, nullptr);
 
-	vkDestroyImage(vk_engine.device, offscreen_HDR_img, nullptr);
-	vkDestroyImageView(vk_engine.device, offscreen_HDR_view, nullptr);
-	vkFreeMemory(vk_engine.device, offscreen_HDR_memory, nullptr);
+	vkDestroyImage(vk_engine->device, offscreen_HDR_img, nullptr);
+	vkDestroyImageView(vk_engine->device, offscreen_HDR_view, nullptr);
+	vkFreeMemory(vk_engine->device, offscreen_HDR_memory, nullptr);
 }
 
 int VkRenderer::CreateGeneral3DModelOffscreenHDRDescriptSet()
 {
-	vk_engine.CreateDescriptorSets(post_process_render_system.descriptor_layout[0], vk_engine.descriptor_pool, &offscreen_HDR_descript_set);
+	vk_engine->CreateDescriptorSets(post_process_render_system.descriptor_layout[0], vk_engine->descriptor_pool, &offscreen_HDR_descript_set);
 
 	VkDescriptorImageInfo img_infos[1]{};
 	img_infos[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	img_infos[0].imageView = offscreen_HDR_view;
-	img_infos[0].sampler = vk_engine.texture_sampler;
+	img_infos[0].sampler = vk_engine->texture_sampler;
 
 	VkWriteDescriptorSet descriptor_writes{};
 	descriptor_writes.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -1256,7 +1271,7 @@ int VkRenderer::CreateGeneral3DModelOffscreenHDRDescriptSet()
 	descriptor_writes.descriptorCount = 1;
 	descriptor_writes.pImageInfo = img_infos;
 
-	vkUpdateDescriptorSets(vk_engine.device, 1, &descriptor_writes, 0, nullptr);
+	vkUpdateDescriptorSets(vk_engine->device, 1, &descriptor_writes, 0, nullptr);
 
 	return 0;
 }
@@ -1267,7 +1282,7 @@ int VkRenderer::CreatePostProcessRenderPass()
 	// 渲染通道附件
 	//// 后处理阶段子通道的附件 ////
 	VkAttachmentDescription present_color_attachment{};
-	present_color_attachment.format = vk_engine.swapchain_format;
+	present_color_attachment.format = vk_engine->swapchain_format;
 	present_color_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
 	present_color_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 	present_color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1314,7 +1329,7 @@ int VkRenderer::CreatePostProcessRenderPass()
 	renderpass_info.dependencyCount = 2;
 	renderpass_info.pDependencies = dependency;
 
-	VkResult result = vkCreateRenderPass(vk_engine.device, &renderpass_info, nullptr, &post_process_renderpass);
+	VkResult result = vkCreateRenderPass(vk_engine->device, &renderpass_info, nullptr, &post_process_renderpass);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create general 3D model Render Pass!(Error code: %d)"), result);
@@ -1354,7 +1369,7 @@ int VkRenderer::CreatePostProcessDescriptorLayout()
 	layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	layout_info.bindingCount = 1;
 	layout_info.pBindings = bindings;
-	result = vkCreateDescriptorSetLayout(vk_engine.device, &layout_info, nullptr, &post_process_render_system.descriptor_layout[0]);
+	result = vkCreateDescriptorSetLayout(vk_engine->device, &layout_info, nullptr, &post_process_render_system.descriptor_layout[0]);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to create descriptor set layout!(Error: %d)"), result);
@@ -1375,7 +1390,7 @@ int VkRenderer::CreatePostProcessPipelineLayout()
 	layout_info.pushConstantRangeCount = 0;
 	layout_info.pPushConstantRanges = nullptr;
 
-	VkResult result = vkCreatePipelineLayout(vk_engine.device, &layout_info, nullptr, &post_process_render_system.pipeline_layout);
+	VkResult result = vkCreatePipelineLayout(vk_engine->device, &layout_info, nullptr, &post_process_render_system.pipeline_layout);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to create post process stage pipeline layout!(Error code: %d)"), result);
@@ -1394,8 +1409,8 @@ int VkRenderer::CreatePostProcessPipeline()
 	//// 着色器模块阶段
 	VkShaderModule vert_shader_module;
 	VkShaderModule frag_shader_module;
-	if (vk_engine.CreateShaderModule("shaders/post_process_shader.vert.spv", &vert_shader_module)) { return 1; }
-	if (vk_engine.CreateShaderModule("shaders/post_process_shader.frag.spv", &frag_shader_module)) { return 1; }
+	if (vk_engine->CreateShaderModule("shaders/post_process_shader.vert.spv", &vert_shader_module)) { return 1; }
+	if (vk_engine->CreateShaderModule("shaders/post_process_shader.frag.spv", &frag_shader_module)) { return 1; }
 
 	// vertex shader 顶点着色器模块
 	shader_stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -1526,7 +1541,7 @@ int VkRenderer::CreatePostProcessPipeline()
 	create_info.basePipelineHandle = VK_NULL_HANDLE;
 	create_info.basePipelineIndex = -1;
 
-	result = vkCreateGraphicsPipelines(vk_engine.device, VK_NULL_HANDLE, 1, &create_info, nullptr, &post_process_render_system.pipeline);
+	result = vkCreateGraphicsPipelines(vk_engine->device, VK_NULL_HANDLE, 1, &create_info, nullptr, &post_process_render_system.pipeline);
 	if (result != VK_SUCCESS)
 	{
 		SDL_Log(LOG_ERROR("Failed to Create post process PipeLine!(Error code: %d)"), result);
@@ -1536,23 +1551,23 @@ int VkRenderer::CreatePostProcessPipeline()
 	SDL_Log(LOG_SUCCESS("Successfully created post process Pipeline!"));
 
 	// 创建完管线后即可销毁着色器模块
-	vkDestroyShaderModule(vk_engine.device, vert_shader_module, nullptr);
-	vkDestroyShaderModule(vk_engine.device, frag_shader_module, nullptr);
+	vkDestroyShaderModule(vk_engine->device, vert_shader_module, nullptr);
+	vkDestroyShaderModule(vk_engine->device, frag_shader_module, nullptr);
 
 	return 0;
 }
 
 void VkRenderer::DestroyPostProcessRenderSystem()
 {
-	vkDestroyPipeline(vk_engine.device, post_process_render_system.pipeline, nullptr);
-	vkDestroyPipelineLayout(vk_engine.device, post_process_render_system.pipeline_layout, nullptr);
-	vkDestroyDescriptorSetLayout(vk_engine.device, post_process_render_system.descriptor_layout[0], nullptr);
+	vkDestroyPipeline(vk_engine->device, post_process_render_system.pipeline, nullptr);
+	vkDestroyPipelineLayout(vk_engine->device, post_process_render_system.pipeline_layout, nullptr);
+	vkDestroyDescriptorSetLayout(vk_engine->device, post_process_render_system.descriptor_layout[0], nullptr);
 }
 
 
 int VkRenderer::HUDComponent::Create(VkRenderer& vk_renderer)
 {
-	VulkanEngine& vk_engine = vk_renderer.vk_engine;
+	VulkanEngine& vk_engine = *vk_renderer.vk_engine;
 
 	CreateHUDRenderSystem(vk_renderer);
 
@@ -1721,7 +1736,7 @@ void VkRenderer::HUDComponent::Destroy(VulkanEngine& vk_engine)
 
 int VkRenderer::HUDComponent::CreateHUDRenderSystem(VkRenderer& vk_renderer)
 {
-	VulkanEngine& vk_engine = vk_renderer.vk_engine;
+	VulkanEngine& vk_engine = *vk_renderer.vk_engine;
 	VkResult result;
 
 	// 创建用于存放HUD绘制结果的图像

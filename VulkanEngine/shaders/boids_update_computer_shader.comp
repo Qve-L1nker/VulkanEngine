@@ -1,0 +1,38 @@
+#version 450
+
+struct Boids
+{
+    vec3 position;
+    vec3 vector;
+};
+
+layout(std140, binding = 0) buffer BoidsSSBOOut
+{
+    Boids boidsout[];
+};
+
+layout(std140, binding = 1) readonly buffer StageMatrixSSBOIn
+{
+    Boids matrix[];
+};
+
+layout(push_constant) uniform PushContants{
+	layout(offset = 0) float dt;
+} push_data;
+
+layout (local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+
+void main()
+{
+    vec3 v = vec3(0.0);
+    uint idx = gl_WorkGroupID.x * gl_WorkGroupSize.x;
+
+    for (uint i=0; i < gl_WorkGroupSize.x; i++)
+    {
+        v += matrix[idx + i].vector;
+    }
+    vec3 p = matrix[idx].position;
+
+    boidsout[gl_WorkGroupID.x].position = p + v * push_data.dt;
+    boidsout[gl_WorkGroupID.x].vector = v;
+}

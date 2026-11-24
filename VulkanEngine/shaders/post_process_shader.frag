@@ -17,7 +17,7 @@ void main()
 {
     vec3 HDRcolor = texture(HDR_texture, fragTexCoord).rgb;
 
-    HDRcolor = GaussianBlur(fragTexCoord, 1280.0);
+    // HDRcolor = GaussianBlur(fragTexCoord, 1280.0);
 
     // Reinhard 色调映射
     vec3 LDRcolor = HDRcolor / (HDRcolor + 1.0);
