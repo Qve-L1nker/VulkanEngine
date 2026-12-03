@@ -13,6 +13,7 @@
 class VulkanEngine;
 
 typedef ModelTexture TxtTexture;
+typedef RenderSystem<4> General3DModelRendersystem;
 //typedef SDL_Rect TextRect;
 
 struct TextColor
@@ -121,9 +122,11 @@ public:
 	// vulkan引擎的引用
 	VulkanEngine* vk_engine;
 
-	// ([0], set=1) - textures
-	// ([1], set=2) - (storage buffer)bones matrixes
-	inline const RenderSystem<2>& GetGeneral3DModelRenderSystem() const
+	// ([0], set=0) - MVP matrix
+	// ([1], set=1) - textures
+	// ([2], set=2) - (storage buffer)bones matrixes
+	// ([3], set=3) - Instance matrix
+	inline const General3DModelRendersystem& GetGeneral3DModelRenderSystem() const
 	{
 		return general_3Dmodel_render_system;
 	}
@@ -209,9 +212,13 @@ private:
 	// 通用3D模型渲染系统
 	VkRenderPass general_3Dmodel_renderpass = nullptr;
 	VkFramebuffer offscreen_render_HDR_framebuf = nullptr;
-	// ([0], set=1) - textures
-	// ([1], set=2) - (storage buffer)bones matrixes
-	RenderSystem<2> general_3Dmodel_render_system{};
+	// ([0], set=0) - MVP matrix
+	// ([1], set=1) - textures
+	// ([2], set=2) - (storage buffer)bones matrixes
+	// ([3], set=3) - Instance matrix
+	General3DModelRendersystem general_3Dmodel_render_system{};
+	VkDescriptorSet bones_matrixes_placeholder_set;
+	VkDescriptorSet instance_matrix_placeholder_set;
 	// 针对不同顶点结构的管线
 	VkPipeline vertex_pipeline = nullptr;
 	VkPipeline tangent_vertex_pipeline = nullptr;

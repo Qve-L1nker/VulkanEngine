@@ -172,7 +172,7 @@ int ModelBoneComponent::CreateDescriptSet()
 		vkMapMemory(vkEngine.device, uniform_buf_memory[i], 0, buf_size, 0, &uniform_map[i]);
 
 		//// 创建描述符集
-		vkEngine.CreateDescriptorSets(Global_vk_renderer.GetGeneral3DModelRenderSystem().descriptor_layout[1], vkEngine.descriptor_pool, &bones_matrix_set[i]);
+		vkEngine.CreateDescriptorSets(Global_vk_renderer.GetGeneral3DModelRenderSystem().descriptor_layout[2], vkEngine.descriptor_pool, &bones_matrix_set[i]);
 
 		VkDescriptorBufferInfo buf_info{};
 		buf_info.buffer = uniform_buf[i];

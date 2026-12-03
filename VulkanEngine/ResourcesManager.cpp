@@ -739,7 +739,7 @@ int ResourcesManager::LoadMaterial(const aiScene* scene, uint32_t idx, ModelMate
 	if (metallicRoughness >= 0) { model_material.metallicRoughness = &model.textures_pool[metallicRoughness]; }
 
 	// 创建描述符集
-	GlobalVkEngine().CreateDescriptorSets(vk_renderer.GetGeneral3DModelRenderSystem().descriptor_layout[0], Global_vk_engine.descriptor_pool, &model_material.descriptor_set);
+	GlobalVkEngine().CreateDescriptorSets(vk_renderer.GetGeneral3DModelRenderSystem().descriptor_layout[1], Global_vk_engine.descriptor_pool, &model_material.descriptor_set);
 	model_material.UpdateDescriptorSets();
 
 	return 0;

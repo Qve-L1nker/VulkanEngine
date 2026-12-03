@@ -358,6 +358,7 @@ int VkComputer::CreateBoidsBufferResources()
 		//// 创建描述符集
 		vk_engine.CreateDescriptorSets(boids_descriptor_layout, vk_engine.descriptor_pool, &boids_algorithm_set[i]);
 		vk_engine.CreateDescriptorSets(boids_descriptor_layout, vk_engine.descriptor_pool, &boids_update_set[i]);
+		vk_engine.CreateDescriptorSets(GlobalVkRenderer().GetGeneral3DModelRenderSystem().descriptor_layout[3], vk_engine.descriptor_pool, &boids_render_set[i]);
 
 		VkDescriptorBufferInfo buf_info[2]{};
 		buf_info[0].buffer = boids_arr_buf[i];
@@ -367,7 +368,7 @@ int VkComputer::CreateBoidsBufferResources()
 		buf_info[1].offset = 0;
 		buf_info[1].range = matrix_size;
 
-		VkWriteDescriptorSet descriptor_writes[4]{};
+		VkWriteDescriptorSet descriptor_writes[5]{};
 		descriptor_writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		descriptor_writes[0].dstSet = boids_algorithm_set[i];
 		descriptor_writes[0].dstBinding = 0;
@@ -398,7 +399,15 @@ int VkComputer::CreateBoidsBufferResources()
 		descriptor_writes[3].descriptorCount = 1;
 		descriptor_writes[3].pBufferInfo = &buf_info[0];
 
-		vkUpdateDescriptorSets(vk_engine.device, 4, descriptor_writes, 0, nullptr);
+		descriptor_writes[4].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		descriptor_writes[4].dstSet = boids_render_set[i];
+		descriptor_writes[4].dstBinding = 0;
+		descriptor_writes[4].dstArrayElement = 0;
+		descriptor_writes[4].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		descriptor_writes[4].descriptorCount = 1;
+		descriptor_writes[4].pBufferInfo = &buf_info[0];
+
+		vkUpdateDescriptorSets(vk_engine.device, 5, descriptor_writes, 0, nullptr);
 	}
 
 

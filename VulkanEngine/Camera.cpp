@@ -7,6 +7,7 @@
 #include "Log_about.h"
 #include "VulkanEngine.h"
 #include "Camera.h"
+#include "GlobalObject.h"
 
 int Camera::Initial(VulkanEngine& vkEngine)
 {
@@ -35,7 +36,7 @@ int Camera::Initial(VulkanEngine& vkEngine)
 		vkMapMemory(vkEngine.device, uniform_buf_memory[i], 0, buf_size, 0, &uniform_map[i]);
 
 		//// 创建描述符集
-		vkEngine.CreateDescriptorSets(vkEngine.one_matrix_descriptor_layout, vkEngine.descriptor_pool, &MVPubo_descriptor_set[i]);
+		vkEngine.CreateDescriptorSets(GlobalVkRenderer().GetGeneral3DModelRenderSystem().descriptor_layout[0], vkEngine.descriptor_pool, &MVPubo_descriptor_set[i]);
 
 		VkDescriptorBufferInfo buf_info{};
 		buf_info.buffer = uniform_buf[i];

@@ -6,12 +6,12 @@ struct Boids
     vec3 vector;
 };
 
-layout(std140, binding = 0) readonly buffer BoidsSSBOIn
+layout(std430, binding = 0) readonly buffer BoidsSSBOIn
 {
     Boids boidsin[];
 };
 
-layout(std140, binding = 1) buffer StageMatrixSSBOOut
+layout(std430, binding = 1) buffer StageMatrixSSBOOut
 {
     Boids outmatrix[];
 };

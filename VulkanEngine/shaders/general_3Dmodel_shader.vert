@@ -31,9 +31,9 @@ layout(set = 2, binding = 0) readonly buffer BoneMatrixSSBO
 	mat4 array[100];
 } BoneMatrix;
 
-layout(std140, set = 3, binding = 0) readonly buffer InstanceArraySSBO
+layout(set = 3, binding = 0, std430) readonly buffer InstanceArraySSBO
 {
-	InstanceData array[];
+    InstanceData array[];
 } InstanceArray;
 
 layout(push_constant) uniform PushContants{

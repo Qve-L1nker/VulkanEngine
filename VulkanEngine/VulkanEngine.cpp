@@ -259,11 +259,17 @@ int VulkanEngine::CreateQueue()
 
 int VulkanEngine::CreateLogicalDevice()
 {
-	VkDeviceCreateInfo createinfo = {};
 	VkPhysicalDeviceFeatures devicefeature = {};
+
+	//vkGetPhysicalDeviceFeatures(physicalDevice, &devicefeature);
+	//if (!devicefeature.robustBufferAccess)
+	//{
+		//SDL_Log(LOG_ERROR("Don't support robustBufferAcess!"));
+	//}
 	// 逻辑设备扩展列表
 	const std::vector<const char*> logical_device_extension = {
-		VK_KHR_SWAPCHAIN_EXTENSION_NAME,         // 交换链扩展
+		VK_KHR_SWAPCHAIN_EXTENSION_NAME,           // 交换链扩展
+		VK_EXT_ROBUSTNESS_2_EXTENSION_NAME,       // 空描述符扩展
 	};
 	VkResult result;
 
@@ -286,8 +292,14 @@ int VulkanEngine::CreateLogicalDevice()
 
 	// 开启设备的各向异性过滤
 	devicefeature.samplerAnisotropy = VK_TRUE;
+	// 开启null descriptor
+	VkPhysicalDeviceRobustness2FeaturesEXT robustness{};
+	robustness.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT;
+	robustness.nullDescriptor = VK_TRUE;
 	// 逻辑设备创建的参数
+	VkDeviceCreateInfo createinfo{};
 	createinfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+	createinfo.pNext = &robustness;
 	createinfo.queueCreateInfoCount = static_cast<uint32_t>(queue_create_infos.size());
 	createinfo.pQueueCreateInfos = queue_create_infos.data();
 	createinfo.enabledExtensionCount = static_cast<uint32_t>(logical_device_extension.size());

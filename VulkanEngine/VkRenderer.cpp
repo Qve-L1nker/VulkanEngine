@@ -312,13 +312,15 @@ int VkRenderer::DrawModel(Model& model, Camera& camera, uint32_t instance_count)
 	);
 
 	//// 对骨骼组件进行同步数据上传
-	VkDescriptorSet bone_martix_ssbo = nullptr;
-	uint32_t des_sets_count = 1;
 	if (model.bone_component)
 	{
 		model.bone_component->SyncBonesMatrixToUBO(cur_frame_idx);
-		bone_martix_ssbo = model.bone_component->bones_matrix_set[cur_frame_idx];
-		des_sets_count += 1;
+		vkCmdBindDescriptorSets(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, general_3Dmodel_render_system.pipeline_layout, 2, 1, &model.bone_component->bones_matrix_set[cur_frame_idx], 0, nullptr);
+	}
+	else
+	{
+		// 没有骨骼的使用占位描述符集
+		vkCmdBindDescriptorSets(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, general_3Dmodel_render_system.pipeline_layout, 2, 1, &bones_matrixes_placeholder_set, 0, nullptr);
 	}
 
 	uint32_t vertex_flags = 0;
@@ -327,7 +329,12 @@ int VkRenderer::DrawModel(Model& model, Camera& camera, uint32_t instance_count)
 	if (instance_count > 1)
 	{
 		vertex_flags |= 0x2;
-		vkCmdBindDescriptorSets(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, general_3Dmodel_render_system.pipeline_layout, 3, 1, &GlobalVkComputer().boids_algorithm_set[cur_frame_idx], 0, nullptr);
+		vkCmdBindDescriptorSets(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, general_3Dmodel_render_system.pipeline_layout, 3, 1, &GlobalVkComputer().boids_render_set[cur_frame_idx], 0, nullptr);
+	}
+	else
+	{
+		// 不用实例化渲染的使用占位描述符集
+		vkCmdBindDescriptorSets(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, general_3Dmodel_render_system.pipeline_layout, 3, 1, &instance_matrix_placeholder_set, 0, nullptr);
 	}
 
 	// 绘制渲染每一个网格
@@ -358,7 +365,7 @@ int VkRenderer::DrawModel(Model& model, Camera& camera, uint32_t instance_count)
 		}
 
 
-		// 绑定通用3D模型渲染管线
+		// 绑定3D模型渲染管线
 		vkCmdBindPipeline(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 
 		// 推送常量
@@ -384,8 +391,7 @@ int VkRenderer::DrawModel(Model& model, Camera& camera, uint32_t instance_count)
 		vkCmdBindVertexBuffers(cmd_buf, 0, 1, vertex_buffers, offsets);
 
 		// 绑定描述符集
-		VkDescriptorSet descriptor_sets[2] = { mesh.material->descriptor_set, bone_martix_ssbo };
-		vkCmdBindDescriptorSets(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, general_3Dmodel_render_system.pipeline_layout, 1, des_sets_count, descriptor_sets, 0, nullptr);
+		vkCmdBindDescriptorSets(cmd_buf, VK_PIPELINE_BIND_POINT_GRAPHICS, general_3Dmodel_render_system.pipeline_layout, 1, 1, &mesh.material->descriptor_set, 0, nullptr);
 
 		// 绑定索引缓冲区
 		vkCmdBindIndexBuffer(cmd_buf, mesh.index_buf, 0, VK_INDEX_TYPE_UINT32);
@@ -902,6 +908,24 @@ int VkRenderer::CreateGeneral3DModelDescriptorLayout()
 	VkDescriptorSetLayoutCreateInfo layout_info{};
 	VkResult result;
 
+	// MVP matrix
+	bindings[0].binding = 0;
+	bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+	bindings[0].descriptorCount = 1;
+	bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+	bindings[0].pImmutableSamplers = nullptr;
+
+	layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	layout_info.bindingCount = 1;
+	layout_info.pBindings = bindings;
+	result = vkCreateDescriptorSetLayout(vk_engine->device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[0]);
+	if (result != VK_SUCCESS)
+	{
+		SDL_Log(LOG_ERROR("Failed to create descriptor set layout of general 3D model MVP matrix!(Error: %d)"), result);
+		return 1;
+	}
+	SDL_Log(LOG_SUCCESS("Successfully created Descriptor layout of general 3D model MVP matrix!"));
+
 	// texture descriptor set
 	// [1] diffuse(baseColor)
 	// [2] specular
@@ -918,10 +942,10 @@ int VkRenderer::CreateGeneral3DModelDescriptorLayout()
 	layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	layout_info.bindingCount = 1;
 	layout_info.pBindings = bindings;
-	result = vkCreateDescriptorSetLayout(vk_engine->device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[0]);
+	result = vkCreateDescriptorSetLayout(vk_engine->device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[1]);
 	if (result != VK_SUCCESS)
 	{
-		SDL_Log(LOG_ERROR("Failed to create descriptor set layout!(Error: %d)"), result);
+		SDL_Log(LOG_ERROR("Failed to create descriptor set layout of general 3D model textures!(Error: %d)"), result);
 		return 1;
 	}
 	SDL_Log(LOG_SUCCESS("Successfully created Descriptor layout of general 3D model textures!"));
@@ -936,13 +960,57 @@ int VkRenderer::CreateGeneral3DModelDescriptorLayout()
 	layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	layout_info.bindingCount = 1;
 	layout_info.pBindings = bindings;
-	result = vkCreateDescriptorSetLayout(vk_engine->device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[1]);
+	result = vkCreateDescriptorSetLayout(vk_engine->device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[2]);
 	if (result != VK_SUCCESS)
 	{
-		SDL_Log(LOG_ERROR("Failed to create descriptor set layout!(Error: %d)"), result);
+		SDL_Log(LOG_ERROR("Failed to create descriptor set layout of general 3D model bone matrixes(SSBO)!(Error: %d)"), result);
 		return 1;
 	}
-	SDL_Log(LOG_SUCCESS("Successfully created Descriptor layout of general 3D model bone matrixs(SSBO)!"));
+	SDL_Log(LOG_SUCCESS("Successfully created Descriptor layout of general 3D model bone matrixes(SSBO)!"));
+
+	vk_engine->CreateDescriptorSets(general_3Dmodel_render_system.descriptor_layout[2], vk_engine->descriptor_pool, &bones_matrixes_placeholder_set);
+	VkDescriptorBufferInfo buf_info{};
+	buf_info.buffer = VK_NULL_HANDLE;
+	buf_info.offset = 0;
+	buf_info.range = VK_WHOLE_SIZE;
+	VkWriteDescriptorSet descriptor_writes{};
+	descriptor_writes.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	descriptor_writes.dstSet = bones_matrixes_placeholder_set;
+	descriptor_writes.dstBinding = 0;
+	descriptor_writes.dstArrayElement = 0;
+	descriptor_writes.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+	descriptor_writes.descriptorCount = 1;
+	descriptor_writes.pBufferInfo = &buf_info;
+
+	vkUpdateDescriptorSets(vk_engine->device, 1, &descriptor_writes, 0, nullptr);
+
+	// Instance matrix SSBO
+	bindings[0].binding = 0;
+	bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+	bindings[0].descriptorCount = 1;
+	bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+	bindings[0].pImmutableSamplers = nullptr;
+
+	layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	layout_info.bindingCount = 1;
+	layout_info.pBindings = bindings;
+	result = vkCreateDescriptorSetLayout(vk_engine->device, &layout_info, nullptr, &general_3Dmodel_render_system.descriptor_layout[3]);
+	if (result != VK_SUCCESS)
+	{
+		SDL_Log(LOG_ERROR("Failed to create descriptor set layout of general 3D model instance matrix!(Error: %d)"), result);
+		return 1;
+	}
+	SDL_Log(LOG_SUCCESS("Successfully created Descriptor layout of general 3D model instance matrix!"));
+
+	vk_engine->CreateDescriptorSets(general_3Dmodel_render_system.descriptor_layout[3], vk_engine->descriptor_pool, &instance_matrix_placeholder_set);
+	descriptor_writes.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	descriptor_writes.dstSet = instance_matrix_placeholder_set;
+	descriptor_writes.dstBinding = 0;
+	descriptor_writes.dstArrayElement = 0;
+	descriptor_writes.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+	descriptor_writes.descriptorCount = 1;
+	descriptor_writes.pBufferInfo = &buf_info;
+	vkUpdateDescriptorSets(vk_engine->device, 1, &descriptor_writes, 0, nullptr);
 
 	return 0;
 }
@@ -958,10 +1026,10 @@ int VkRenderer::CreateGeneral3DModelPipelineLayout()
 	push_ranges[1].size = sizeof(uint32_t);
 
 	VkDescriptorSetLayout des_layouts[] = {
-		vk_engine->one_matrix_descriptor_layout,
 		general_3Dmodel_render_system.descriptor_layout[0],
 		general_3Dmodel_render_system.descriptor_layout[1],
-		GlobalVkComputer().boids_descriptor_layout
+		general_3Dmodel_render_system.descriptor_layout[2],
+		general_3Dmodel_render_system.descriptor_layout[3],
 	};
 	VkPipelineLayoutCreateInfo layout_info{};
 	layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -1245,6 +1313,8 @@ void VkRenderer::DestroyGeneral3DModelRenderSystem()
 	vkDestroyPipelineLayout(vk_engine->device, general_3Dmodel_render_system.pipeline_layout, nullptr);
 	vkDestroyDescriptorSetLayout(vk_engine->device, general_3Dmodel_render_system.descriptor_layout[0], nullptr);
 	vkDestroyDescriptorSetLayout(vk_engine->device, general_3Dmodel_render_system.descriptor_layout[1], nullptr);
+	vkDestroyDescriptorSetLayout(vk_engine->device, general_3Dmodel_render_system.descriptor_layout[2], nullptr);
+	vkDestroyDescriptorSetLayout(vk_engine->device, general_3Dmodel_render_system.descriptor_layout[3], nullptr);
 
 	vkDestroyFramebuffer(vk_engine->device, offscreen_render_HDR_framebuf, nullptr);
 

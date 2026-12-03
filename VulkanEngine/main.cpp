@@ -73,8 +73,8 @@ int main()
 	
 	// 初始化Vulkan和构建全局渲染器
 	Global_vk_engine.InitVulkan(window);
-	Global_vk_computer.Init();
 	Global_vk_renderer.Init();
+	Global_vk_computer.Init();
 	// 初始化资源管理器
 	Global_resources_manager.Init();
 
