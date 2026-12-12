@@ -91,18 +91,20 @@ int main()
 
 	Model crow("models/Crow/crow.gltf", Global_vk_renderer, true);
 	crow.trans_mat = glm::scale(glm::mat4(1.f), glm::vec3(2.f, 2.f, 2.f));
-	std::vector<Boids> boids_arr(400);
-	boids_arr.resize(400);
-	for (uint32_t i=0; i < 400; i++)
+	const uint32_t boids_size = Global_vk_computer.boids_size;
+	std::vector<Boids> boids_arr(boids_size);
+	boids_arr.resize(boids_size);
+	for (uint32_t i=0; i < boids_size; i++)
 	{
 		// 空中的半球内的随机位置
-		boids_arr[i].position = glm::ballRand(80.f);
+		boids_arr[i].position = glm::ballRand(20.f);
 		boids_arr[i].position.z = glm::abs(boids_arr[i].position.z);
-		boids_arr[i].position += glm::vec3(0.f, 0.f, 20.f);
+		boids_arr[i].position += glm::vec3(50.f, 0.f, 20.f);
 		// 速度绕中心竖轴逆时针旋转
 		boids_arr[i].vector = glm::cross(glm::vec3(0.f, 0.f, -1.f), glm::vec3(0.f, 0.f, boids_arr[i].position.z) - boids_arr[i].position);
+		boids_arr[i].vector = glm::normalize(boids_arr[i].vector);
 	}
-	Global_vk_computer.UploadBoidsData(boids_arr.data(), 400 * sizeof(Boids));
+	Global_vk_computer.UploadBoidsData(boids_arr.data(), boids_size * sizeof(Boids));
 
 	//Model model_yamato("models/yamato_dmc5/scene.gltf", Global_vk_renderer);
 	//model_yamato.position = glm::vec3(1.f, 0.f, 2.f);
@@ -166,7 +168,7 @@ int main()
 		Global_vk_renderer.DrawModel(*test_model.GetModel(), camera);
 		//Global_vk_renderer.DrawModel(model_yamato, camera);
 		Global_vk_renderer.DrawModel(VirtualCity_model, camera);
-		Global_vk_renderer.DrawModel(crow, camera, 400);
+		Global_vk_renderer.DrawModel(crow, camera, boids_size);
 
 		// 帧率显示
 		Global_vk_renderer.DrawHUD();

@@ -11,7 +11,7 @@ typedef RenderSystem<1> ComputerSystem;
 struct Boids
 {
 	glm::vec3 position;
-	glm::vec3 vector;
+	glm::vec3 vector;  // alignas(16)
 };
 
 class VkComputer
@@ -44,11 +44,12 @@ private:
 
 	int CreateBoidsDescriptorsetLayout();
 	int CreateBoidsAlgorithmPipeline();
-	int CreateBoidsUpdatePipeline();
 
 	int CreateBoidsBufferResources();
 
 public:
+	const uint32_t boids_size = 100;
+
 	VkDescriptorSet boids_render_set[2]{};
 
 private:
@@ -61,16 +62,8 @@ private:
 	VkPipeline boids_algorithm_pipeline = nullptr;
 	VkDescriptorSet boids_algorithm_set[2]{};
 
-	// boids更新管线布局
-	VkPipelineLayout boids_update_pipeline_layout = nullptr;
-	// boids更新管线句柄
-	VkPipeline boids_update_pipeline = nullptr;
-	VkDescriptorSet boids_update_set[2]{};
-
 	VkBuffer boids_arr_buf[2]{};
 	VkDeviceMemory boids_arr_buf_memory[2]{};
-	VkBuffer stage_matrix_buf[2]{};
-	VkDeviceMemory stage_matrix_buf_memory[2]{};
 
 };
 

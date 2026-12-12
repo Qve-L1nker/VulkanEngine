@@ -13,6 +13,7 @@ VulkanEngine/models/FabConvert.com_model.zip
 
 # image
 VulkanEngine/textures/GEN.png
+VulkanEngine/textures/qwantani_dusk_2_puresky_2k.hdr
 
 # unused code
 VulkanEngine/shaders/Make-Spirv_Shaders.bat

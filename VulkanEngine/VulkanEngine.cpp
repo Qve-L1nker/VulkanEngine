@@ -185,10 +185,10 @@ int VulkanEngine::CreateVkInstance()
 	appinfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 	appinfo.pNext = nullptr;
 	appinfo.pApplicationName = "Hello Triangle";
-	appinfo.applicationVersion = VK_MAKE_VERSION(1, 1, 0);
+	appinfo.applicationVersion = VK_MAKE_VERSION(1, 2, 0);
 	appinfo.pEngineName = "No Engine";
-	appinfo.engineVersion = VK_MAKE_VERSION(1, 1, 0);
-	appinfo.apiVersion = VK_API_VERSION_1_1;
+	appinfo.engineVersion = VK_MAKE_VERSION(1, 2, 0);
+	appinfo.apiVersion = VK_API_VERSION_1_2;
 
 	// 创建实例的参数
 	SDLExtensions = SDL_Vulkan_GetInstanceExtensions(&SDLExtensioncount);
@@ -266,9 +266,10 @@ int VulkanEngine::CreateLogicalDevice()
 	//{
 		//SDL_Log(LOG_ERROR("Don't support robustBufferAcess!"));
 	//}
+
 	// 逻辑设备扩展列表
 	const std::vector<const char*> logical_device_extension = {
-		VK_KHR_SWAPCHAIN_EXTENSION_NAME,           // 交换链扩展
+		VK_KHR_SWAPCHAIN_EXTENSION_NAME,          // 交换链扩展
 		VK_EXT_ROBUSTNESS_2_EXTENSION_NAME,       // 空描述符扩展
 	};
 	VkResult result;
@@ -296,10 +297,16 @@ int VulkanEngine::CreateLogicalDevice()
 	VkPhysicalDeviceRobustness2FeaturesEXT robustness{};
 	robustness.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT;
 	robustness.nullDescriptor = VK_TRUE;
+	// 开启scalarBlockLayout标量内存对齐
+	VkPhysicalDeviceScalarBlockLayoutFeatures scalar_block{};
+	scalar_block.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SCALAR_BLOCK_LAYOUT_FEATURES;
+	scalar_block.pNext = &robustness;
+	scalar_block.scalarBlockLayout = VK_TRUE;
+
 	// 逻辑设备创建的参数
 	VkDeviceCreateInfo createinfo{};
 	createinfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-	createinfo.pNext = &robustness;
+	createinfo.pNext = &scalar_block;
 	createinfo.queueCreateInfoCount = static_cast<uint32_t>(queue_create_infos.size());
 	createinfo.pQueueCreateInfos = queue_create_infos.data();
 	createinfo.enabledExtensionCount = static_cast<uint32_t>(logical_device_extension.size());
@@ -758,17 +765,21 @@ int VulkanEngine::CreateDescriptorPool(VkDescriptorPool* pool_ptr)
 	VkDescriptorPoolCreateInfo create_info{};
 	VkResult result;
 
+	const uint32_t uniform_buf = 2;
+	const uint32_t storage_buf = 32;
+	const uint32_t image_texture = 200;
+
 	pool_sizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-	pool_sizes[0].descriptorCount = 2;
+	pool_sizes[0].descriptorCount = uniform_buf;
 	pool_sizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-	pool_sizes[1].descriptorCount = 8;
+	pool_sizes[1].descriptorCount = storage_buf;
 	pool_sizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	pool_sizes[2].descriptorCount = 200;
+	pool_sizes[2].descriptorCount = image_texture;
 
 	create_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	create_info.poolSizeCount = 3;
 	create_info.pPoolSizes = pool_sizes;
-	create_info.maxSets = 200 + 8 + 2;
+	create_info.maxSets = uniform_buf + storage_buf + image_texture;
 
 	result = vkCreateDescriptorPool(device, &create_info, nullptr, pool_ptr);
 	if (result != VK_SUCCESS)

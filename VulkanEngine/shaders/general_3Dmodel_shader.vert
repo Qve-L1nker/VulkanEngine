@@ -1,4 +1,5 @@
 #version 450
+#extension GL_EXT_scalar_block_layout : enable  // 启用内存标量对齐
 
 struct InstanceData
 {
@@ -31,7 +32,7 @@ layout(set = 2, binding = 0) readonly buffer BoneMatrixSSBO
 	mat4 array[100];
 } BoneMatrix;
 
-layout(set = 3, binding = 0, std430) readonly buffer InstanceArraySSBO
+layout(set = 3, binding = 0, scalar) readonly buffer InstanceArraySSBO
 {
     InstanceData array[];
 } InstanceArray;
@@ -77,7 +78,7 @@ void main()
     {
         vec3 instance_vector = normalize(InstanceArray.array[gl_InstanceIndex].vector);
         vec3 instance_position = InstanceArray.array[gl_InstanceIndex].position;
-        vec3 mat3_x = cross(vec3(0.0, 0.0, 1.0), instance_vector);
+        vec3 mat3_x = normalize(cross(vec3(0.0, 0.0, 1.0), instance_vector));
         vec3 mat3_y = -instance_vector;
         vec3 mat3_z = cross(mat3_x, mat3_y);
         instance_mat = mat4(mat3(mat3_x,mat3_y,mat3_z));

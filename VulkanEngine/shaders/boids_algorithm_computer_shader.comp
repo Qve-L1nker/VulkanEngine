@@ -1,4 +1,5 @@
 #version 450
+#extension GL_EXT_scalar_block_layout : enable  // 启用内存标量对齐
 
 struct Boids
 {
@@ -6,45 +7,83 @@ struct Boids
     vec3 vector;
 };
 
-layout(std430, binding = 0) readonly buffer BoidsSSBOIn
+layout(scalar, binding = 0) readonly buffer BoidsSSBOIn
 {
     Boids boidsin[];
 };
 
-layout(std430, binding = 1) buffer StageMatrixSSBOOut
+layout(scalar, binding = 1) buffer BoidsSSBOOut
 {
-    Boids outmatrix[];
+    Boids boidsout[];
 };
+
+layout(push_constant) uniform PushContants{
+	layout(offset = 0) float dt;
+} push_data;
 
 layout (local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 
+vec3 clamp_length(vec3 v, float l)
+{
+    if (length(v) < l) {return v;}
+    
+    return normalize(v) * l;
+}
+
 void main()
 {
-    uint other_idx = gl_WorkGroupID.x;
-    uint self_idx = gl_WorkGroupID.y;
-    uint out_idx = gl_WorkGroupID.x + gl_WorkGroupID.y * gl_WorkGroupSize.x;
+    uint i = gl_WorkGroupID.x;
+    vec3 self_p = boidsin[i].position;
+    vec3 self_v = boidsin[i].vector;
 
-    // 分离和聚集的效果范围
-    // 两个体间的距离大于该数，则聚集效果越强；两个体间的距离小于该数，则分离效果越强
-    // 可用于控制集群的疏密程度
-    float impact_scope = 5.0;
+    // 相关参数
+    float r_sep = 10.0;       // 分离半径
+    float w_sep = 40.0;      // 分离权重
+    float w_ali = 4.0;       // 对齐权重
+    float w_coh = 0.8;       // 聚集权重
+    float w_orb = 8.0;       // 环绕权重
+    float max_force = 50.0;  // 加速度上限
+    float max_speed = 8.0;   // 速度上限
 
-    vec3 impact = vec3(0.0);
-
-    vec3 result;
-
-    vec3 self = boidsin[self_idx].position;
-    vec3 other = boidsin[other_idx].position;
-    if (self_idx != other_idx)
+    vec3 sep = vec3(0.0);
+    vec3 avg_v = vec3(0.0);
+    vec3 avg_p = vec3(0.0);
+    for (uint j=0; j < gl_NumWorkGroups.x; j++)
     {
-        impact = self - other;
-        impact = normalize(impact) * -(length(impact) - impact_scope);
+        if (i == j) {continue;}
+
+        vec3 other_p = boidsin[j].position;
+        vec3 other_v = boidsin[j].vector;
+
+        vec3 off = self_p - other_p;
+        float d = length(off);
+        d = max(d, 0.0001);
+        sep += normalize(self_p - other_p) * (r_sep/d - 1);
+
+        avg_v += other_v;
+        avg_p += other_p;
     }
+    avg_v /= gl_NumWorkGroups.x;
+    avg_p /= gl_NumWorkGroups.x;
 
-    outmatrix[out_idx].position = self;
+    // 围绕中心Z轴旋转
+    vec3 C = vec3(0.0, 0.0, 20.0);
+    float R = 25.0;  // 圆环半径
+    vec3 radial = self_p - C;
+    radial.z = 0;   // 压到水平面
+    float rl = length(radial);
+    vec3 dir = (rl > 0.001) ? normalize(radial) : normalize(cross(vec3(0,0,1), self_v));   // 退化保护
+    vec3 tangent = cross(vec3(0,0,1), dir);    // 逆时针
+    float dw = 0.6;   // 微小的角度
+    vec3 dir2 = dir*cos(dw) + tangent*sin(dw);
+    vec3 target = C + dir2 * R;
+    target.z = C.z; // 目标锁在环上
+    vec3 desired = normalize(target - self_p) * max_speed;
+    vec3 steer = desired - self_v;
+    vec3 F_orb = w_orb * steer;
 
-    vec3 v = boidsin[other_idx].vector;
+    vec3 F = w_sep*sep + w_ali*avg_v + w_coh*avg_p + F_orb;
 
-    result = normalize(v) + impact;
-    outmatrix[out_idx].vector = result;
+    boidsout[i].position = self_p + clamp_length(self_v, max_speed) * push_data.dt;
+    boidsout[i].vector = self_v + clamp_length(F, max_force) * push_data.dt;
 }
